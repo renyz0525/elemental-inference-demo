@@ -1,0 +1,3018 @@
+{
+  "Description": "AWS Elemental Inference Workshop - Standalone deployment (MediaConnect, MediaLive ABR, MediaPackage v2, Highlights API, Player site)",
+  "Parameters": {
+    "SourceCidr": {
+      "Type": "String",
+      "Description": "CIDR allowed to push into the MediaConnect flow (e.g., your-public-ip/32). Use 0.0.0.0/0 only for testing.",
+      "Default": "0.0.0.0/0",
+      "AllowedPattern": "^(\\d{1,3}\\.){3}\\d{1,3}/\\d{1,2}$"
+    },
+    "SourcePort": {
+      "Type": "Number",
+      "Description": "Ingest port for the MediaConnect flow source.",
+      "Default": 5001,
+      "MinValue": 1024,
+      "MaxValue": 65535
+    },
+    "SourceProtocol": {
+      "Type": "String",
+      "Description": "Protocol for the MediaConnect flow source.",
+      "Default": "rtp",
+      "AllowedValues": ["rtp", "rtp-fec", "srt-listener", "zixi-push"]
+    },
+    "SiteBucketName": {
+      "Type": "String",
+      "Description": "S3 bucket name for hosting player.html (must be globally unique).",
+      "Default": "elemental-inference-ryzdemo-front",
+      "AllowedPattern": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+    },
+    "ReelBucketName": {
+      "Type": "String",
+      "Description": "S3 bucket name for highlight reel outputs (must be globally unique).",
+      "Default": "elemental-inference-ryzdemo-bucket",
+      "AllowedPattern": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+    }
+  },
+  "Resources": {
+    "MediaLiveRole1149D189": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "medialive.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "Policies": [
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": [
+                    "mediaconnect:ManagedDescribeFlow",
+                    "mediaconnect:ManagedAddOutput",
+                    "mediaconnect:ManagedRemoveOutput"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": "*"
+                },
+                {
+                  "Action": [
+                    "mediapackagev2:PutObject",
+                    "mediapackagev2:GetChannel"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": [
+                    {
+                      "Fn::Join": [
+                        "",
+                        [
+                          "arn:aws:mediapackagev2:",
+                          {
+                            "Ref": "AWS::Region"
+                          },
+                          ":",
+                          {
+                            "Ref": "AWS::AccountId"
+                          },
+                          ":channelGroup/nab-workshop"
+                        ]
+                      ]
+                    },
+                    {
+                      "Fn::Join": [
+                        "",
+                        [
+                          "arn:aws:mediapackagev2:",
+                          {
+                            "Ref": "AWS::Region"
+                          },
+                          ":",
+                          {
+                            "Ref": "AWS::AccountId"
+                          },
+                          ":channelGroup/nab-workshop/*"
+                        ]
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "Action": [
+                    "logs:CreateLogGroup",
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents",
+                    "logs:PutMetricFilter",
+                    "logs:PutRetentionPolicy",
+                    "logs:DescribeLogStreams",
+                    "logs:DescribeLogGroups"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": [
+                    "arn:aws:logs:*:*:log-group:ElementalMediaLive:*",
+                    "arn:aws:logs:*:*:log-group:/aws/medialive/*"
+                  ]
+                },
+                {
+                  "Action": [
+                    "elemental-inference:GetMetadata",
+                    "elemental-inference:PutMedia"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": "*"
+                },
+                {
+                  "Action": "s3:PutObject",
+                  "Effect": "Allow",
+                  "Resource": "arn:aws:s3:::medialive-metadata-*"
+                }
+              ],
+              "Version": "2012-10-17"
+            },
+            "PolicyName": "MediaLiveAccess"
+          }
+        ]
+      }
+    },
+    "ChannelGroup": {
+      "Type": "AWS::MediaPackageV2::ChannelGroup",
+      "Properties": {
+        "ChannelGroupName": "nab-workshop"
+      }
+    },
+    "HorizontalChannel": {
+      "Type": "AWS::MediaPackageV2::Channel",
+      "Properties": {
+        "ChannelGroupName": "nab-workshop",
+        "ChannelName": "workshop-horizontal",
+        "InputType": "CMAF"
+      },
+      "DependsOn": [
+        "ChannelGroup"
+      ]
+    },
+    "VerticalChannel": {
+      "Type": "AWS::MediaPackageV2::Channel",
+      "Properties": {
+        "ChannelGroupName": "nab-workshop",
+        "ChannelName": "workshop-vertical",
+        "InputType": "CMAF"
+      },
+      "DependsOn": [
+        "ChannelGroup"
+      ]
+    },
+    "HorizontalEndpoint": {
+      "Type": "AWS::MediaPackageV2::OriginEndpoint",
+      "Properties": {
+        "ChannelGroupName": "nab-workshop",
+        "ChannelName": "workshop-horizontal",
+        "ContainerType": "CMAF",
+        "HlsManifests": [
+          {
+            "ChildManifestName": "variant",
+            "ManifestName": "index",
+            "ManifestWindowSeconds": 120,
+            "ProgramDateTimeIntervalSeconds": 1
+          }
+        ],
+        "OriginEndpointName": "hls-horizontal",
+        "Segment": {
+          "SegmentDurationSeconds": 1,
+          "SegmentName": "seg"
+        },
+        "StartoverWindowSeconds": 86400
+      },
+      "DependsOn": [
+        "HorizontalChannel"
+      ]
+    },
+    "VerticalEndpoint": {
+      "Type": "AWS::MediaPackageV2::OriginEndpoint",
+      "Properties": {
+        "ChannelGroupName": "nab-workshop",
+        "ChannelName": "workshop-vertical",
+        "ContainerType": "CMAF",
+        "HlsManifests": [
+          {
+            "ChildManifestName": "variant",
+            "ManifestName": "index",
+            "ManifestWindowSeconds": 120,
+            "ProgramDateTimeIntervalSeconds": 1
+          }
+        ],
+        "OriginEndpointName": "hls-vertical",
+        "Segment": {
+          "SegmentDurationSeconds": 1,
+          "SegmentName": "seg"
+        },
+        "StartoverWindowSeconds": 86400
+      },
+      "DependsOn": [
+        "VerticalChannel"
+      ]
+    },
+    "HorizontalEndpointPolicy": {
+      "Type": "AWS::MediaPackageV2::OriginEndpointPolicy",
+      "Properties": {
+        "ChannelGroupName": "nab-workshop",
+        "ChannelName": "workshop-horizontal",
+        "OriginEndpointName": "hls-horizontal",
+        "Policy": {
+          "Fn::Sub": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"Public\",\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"mediapackagev2:GetObject\",\"Resource\":\"arn:aws:mediapackagev2:${AWS::Region}:${AWS::AccountId}:channelGroup/nab-workshop/channel/workshop-horizontal/originEndpoint/hls-horizontal\"},{\"Sid\":\"Harvest\",\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"mediapackagev2.amazonaws.com\"},\"Action\":\"mediapackagev2:HarvestObject\",\"Resource\":\"arn:aws:mediapackagev2:${AWS::Region}:${AWS::AccountId}:channelGroup/nab-workshop/channel/workshop-horizontal/originEndpoint/hls-horizontal\"}]}"
+        }
+      },
+      "DependsOn": [
+        "HorizontalEndpoint"
+      ]
+    },
+    "VerticalEndpointPolicy": {
+      "Type": "AWS::MediaPackageV2::OriginEndpointPolicy",
+      "Properties": {
+        "ChannelGroupName": "nab-workshop",
+        "ChannelName": "workshop-vertical",
+        "OriginEndpointName": "hls-vertical",
+        "Policy": {
+          "Fn::Sub": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"Public\",\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"mediapackagev2:GetObject\",\"Resource\":\"arn:aws:mediapackagev2:${AWS::Region}:${AWS::AccountId}:channelGroup/nab-workshop/channel/workshop-vertical/originEndpoint/hls-vertical\"}]}"
+        }
+      },
+      "DependsOn": [
+        "VerticalEndpoint"
+      ]
+    },
+    "MediaConnectFlow": {
+      "Type": "AWS::MediaConnect::Flow",
+      "Properties": {
+        "Name": "workshop-receiver",
+        "Source": {
+          "Name": "push-source",
+          "Description": "Push source for workshop ingest",
+          "Protocol": {
+            "Ref": "SourceProtocol"
+          },
+          "WhitelistCidr": {
+            "Ref": "SourceCidr"
+          },
+          "IngestPort": {
+            "Ref": "SourcePort"
+          }
+        },
+        "SourceMonitoringConfig": {
+          "ThumbnailState": "ENABLED"
+        }
+      }
+    },
+    "MediaLiveInput": {
+      "Type": "AWS::MediaLive::Input",
+      "Properties": {
+        "MediaConnectFlows": [
+          {
+            "FlowArn": {
+              "Fn::GetAtt": [
+                "MediaConnectFlow",
+                "FlowArn"
+              ]
+            }
+          }
+        ],
+        "Name": "workshop-mediaconnect-input",
+        "RoleArn": {
+          "Fn::GetAtt": [
+            "MediaLiveRole1149D189",
+            "Arn"
+          ]
+        },
+        "Type": "MEDIACONNECT"
+      }
+    },
+    "MediaLiveChannel": {
+      "Type": "AWS::MediaLive::Channel",
+      "Properties": {
+        "ChannelClass": "SINGLE_PIPELINE",
+        "Destinations": [
+          {
+            "Id": "horizontal",
+            "MediaPackageSettings": [
+              {
+                "ChannelGroup": "nab-workshop",
+                "ChannelName": "workshop-horizontal"
+              }
+            ]
+          },
+          {
+            "Id": "vertical",
+            "MediaPackageSettings": [
+              {
+                "ChannelGroup": "nab-workshop",
+                "ChannelName": "workshop-vertical"
+              }
+            ]
+          }
+        ],
+        "EncoderSettings": {
+          "AudioDescriptions": [],
+          "OutputGroups": [
+            {
+              "Name": "mediapackage-horizontal",
+              "OutputGroupSettings": {
+                "MediaPackageGroupSettings": {
+                  "Destination": {
+                    "DestinationRefId": "horizontal"
+                  },
+                  "MediapackageV2GroupSettings": {}
+                }
+              },
+              "Outputs": [
+                {
+                  "AudioDescriptionNames": [],
+                  "OutputName": "video_720p_6mb",
+                  "OutputSettings": {
+                    "MediaPackageOutputSettings": {
+                      "MediaPackageV2DestinationSettings": {
+                        "HlsAutoSelect": "OMIT",
+                        "HlsDefault": "OMIT"
+                      }
+                    }
+                  },
+                  "VideoDescriptionName": "video_720p_6mb"
+                },
+                {
+                  "AudioDescriptionNames": [],
+                  "OutputName": "video_540p_4mb",
+                  "OutputSettings": {
+                    "MediaPackageOutputSettings": {
+                      "MediaPackageV2DestinationSettings": {
+                        "HlsAutoSelect": "OMIT",
+                        "HlsDefault": "OMIT"
+                      }
+                    }
+                  },
+                  "VideoDescriptionName": "video_540p_4mb"
+                },
+                {
+                  "AudioDescriptionNames": [],
+                  "OutputName": "video_480p_2mb",
+                  "OutputSettings": {
+                    "MediaPackageOutputSettings": {
+                      "MediaPackageV2DestinationSettings": {
+                        "HlsAutoSelect": "OMIT",
+                        "HlsDefault": "OMIT"
+                      }
+                    }
+                  },
+                  "VideoDescriptionName": "video_480p_2mb"
+                },
+                {
+                  "AudioDescriptionNames": [],
+                  "OutputName": "video_360p_1mb",
+                  "OutputSettings": {
+                    "MediaPackageOutputSettings": {
+                      "MediaPackageV2DestinationSettings": {
+                        "HlsAutoSelect": "OMIT",
+                        "HlsDefault": "OMIT"
+                      }
+                    }
+                  },
+                  "VideoDescriptionName": "video_360p_1mb"
+                },
+                {
+                  "AudioDescriptionNames": [],
+                  "OutputName": "video_240p_500k",
+                  "OutputSettings": {
+                    "MediaPackageOutputSettings": {
+                      "MediaPackageV2DestinationSettings": {
+                        "HlsAutoSelect": "OMIT",
+                        "HlsDefault": "OMIT"
+                      }
+                    }
+                  },
+                  "VideoDescriptionName": "video_240p_500k"
+                }
+              ]
+            },
+            {
+              "Name": "mediapackage-vertical",
+              "OutputGroupSettings": {
+                "MediaPackageGroupSettings": {
+                  "Destination": {
+                    "DestinationRefId": "vertical"
+                  },
+                  "MediapackageV2GroupSettings": {}
+                }
+              },
+              "Outputs": [
+                {
+                  "AudioDescriptionNames": [],
+                  "OutputName": "vertical_video_720p_6mb",
+                  "OutputSettings": {
+                    "MediaPackageOutputSettings": {
+                      "MediaPackageV2DestinationSettings": {
+                        "HlsAutoSelect": "OMIT",
+                        "HlsDefault": "OMIT"
+                      }
+                    }
+                  },
+                  "VideoDescriptionName": "vertical_video_720p_6mb"
+                },
+                {
+                  "AudioDescriptionNames": [],
+                  "OutputName": "vertical_video_540p_4mb",
+                  "OutputSettings": {
+                    "MediaPackageOutputSettings": {
+                      "MediaPackageV2DestinationSettings": {
+                        "HlsAutoSelect": "OMIT",
+                        "HlsDefault": "OMIT"
+                      }
+                    }
+                  },
+                  "VideoDescriptionName": "vertical_video_540p_4mb"
+                },
+                {
+                  "AudioDescriptionNames": [],
+                  "OutputName": "vertical_video_480p_2mb",
+                  "OutputSettings": {
+                    "MediaPackageOutputSettings": {
+                      "MediaPackageV2DestinationSettings": {
+                        "HlsAutoSelect": "OMIT",
+                        "HlsDefault": "OMIT"
+                      }
+                    }
+                  },
+                  "VideoDescriptionName": "vertical_video_480p_2mb"
+                },
+                {
+                  "AudioDescriptionNames": [],
+                  "OutputName": "vertical_video_360p_1mb",
+                  "OutputSettings": {
+                    "MediaPackageOutputSettings": {
+                      "MediaPackageV2DestinationSettings": {
+                        "HlsAutoSelect": "OMIT",
+                        "HlsDefault": "OMIT"
+                      }
+                    }
+                  },
+                  "VideoDescriptionName": "vertical_video_360p_1mb"
+                },
+                {
+                  "AudioDescriptionNames": [],
+                  "OutputName": "vertical_video_240p_500k",
+                  "OutputSettings": {
+                    "MediaPackageOutputSettings": {
+                      "MediaPackageV2DestinationSettings": {
+                        "HlsAutoSelect": "OMIT",
+                        "HlsDefault": "OMIT"
+                      }
+                    }
+                  },
+                  "VideoDescriptionName": "vertical_video_240p_500k"
+                }
+              ]
+            }
+          ],
+          "ThumbnailConfiguration": {
+            "State": "AUTO"
+          },
+          "TimecodeConfig": {
+            "Source": "SYSTEMCLOCK"
+          },
+          "VideoDescriptions": [
+            {
+              "CodecSettings": {
+                "H264Settings": {
+                  "AdaptiveQuantization": "AUTO",
+                  "AfdSignaling": "NONE",
+                  "ColorMetadata": "INSERT",
+                  "EntropyEncoding": "CABAC",
+                  "FlickerAq": "ENABLED",
+                  "ForceFieldPictures": "DISABLED",
+                  "FramerateControl": "SPECIFIED",
+                  "FramerateDenominator": 1001,
+                  "FramerateNumerator": 60000,
+                  "GopBReference": "ENABLED",
+                  "GopClosedCadence": 1,
+                  "GopNumBFrames": 3,
+                  "GopSize": 1,
+                  "GopSizeUnits": "SECONDS",
+                  "Level": "H264_LEVEL_AUTO",
+                  "LookAheadRateControl": "MEDIUM",
+                  "MaxBitrate": 6000000,
+                  "NumRefFrames": 2,
+                  "ParControl": "SPECIFIED",
+                  "ParDenominator": 1,
+                  "ParNumerator": 1,
+                  "Profile": "HIGH",
+                  "QvbrQualityLevel": 7,
+                  "RateControlMode": "QVBR",
+                  "ScanType": "PROGRESSIVE",
+                  "SceneChangeDetect": "ENABLED",
+                  "SpatialAq": "ENABLED",
+                  "SubgopLength": "FIXED",
+                  "Syntax": "DEFAULT",
+                  "TemporalAq": "ENABLED",
+                  "TimecodeInsertion": "PIC_TIMING_SEI"
+                }
+              },
+              "Height": 720,
+              "Name": "video_720p_6mb",
+              "RespondToAfd": "NONE",
+              "ScalingBehavior": "DEFAULT",
+              "Sharpness": 90,
+              "Width": 1280
+            },
+            {
+              "CodecSettings": {
+                "H264Settings": {
+                  "AdaptiveQuantization": "AUTO",
+                  "AfdSignaling": "NONE",
+                  "ColorMetadata": "INSERT",
+                  "EntropyEncoding": "CABAC",
+                  "FlickerAq": "ENABLED",
+                  "ForceFieldPictures": "DISABLED",
+                  "FramerateControl": "SPECIFIED",
+                  "FramerateDenominator": 1001,
+                  "FramerateNumerator": 60000,
+                  "GopBReference": "ENABLED",
+                  "GopClosedCadence": 1,
+                  "GopNumBFrames": 3,
+                  "GopSize": 1,
+                  "GopSizeUnits": "SECONDS",
+                  "Level": "H264_LEVEL_AUTO",
+                  "LookAheadRateControl": "MEDIUM",
+                  "MaxBitrate": 6000000,
+                  "NumRefFrames": 2,
+                  "ParControl": "SPECIFIED",
+                  "ParDenominator": 1,
+                  "ParNumerator": 1,
+                  "Profile": "HIGH",
+                  "QvbrQualityLevel": 7,
+                  "RateControlMode": "QVBR",
+                  "ScanType": "PROGRESSIVE",
+                  "SceneChangeDetect": "ENABLED",
+                  "SpatialAq": "ENABLED",
+                  "SubgopLength": "FIXED",
+                  "Syntax": "DEFAULT",
+                  "TemporalAq": "ENABLED",
+                  "TimecodeInsertion": "PIC_TIMING_SEI"
+                }
+              },
+              "Height": 1280,
+              "Name": "vertical_video_720p_6mb",
+              "RespondToAfd": "NONE",
+              "ScalingBehavior": "DEFAULT",
+              "Sharpness": 90,
+              "Width": 720
+            },
+            {
+              "CodecSettings": {
+                "H264Settings": {
+                  "AdaptiveQuantization": "AUTO",
+                  "AfdSignaling": "NONE",
+                  "ColorMetadata": "INSERT",
+                  "EntropyEncoding": "CABAC",
+                  "FlickerAq": "ENABLED",
+                  "ForceFieldPictures": "DISABLED",
+                  "FramerateControl": "SPECIFIED",
+                  "FramerateDenominator": 1001,
+                  "FramerateNumerator": 60000,
+                  "GopBReference": "ENABLED",
+                  "GopClosedCadence": 1,
+                  "GopNumBFrames": 3,
+                  "GopSize": 1,
+                  "GopSizeUnits": "SECONDS",
+                  "Level": "H264_LEVEL_AUTO",
+                  "LookAheadRateControl": "MEDIUM",
+                  "MaxBitrate": 4000000,
+                  "NumRefFrames": 2,
+                  "ParControl": "SPECIFIED",
+                  "ParDenominator": 1,
+                  "ParNumerator": 1,
+                  "Profile": "MAIN",
+                  "QvbrQualityLevel": 7,
+                  "RateControlMode": "QVBR",
+                  "ScanType": "PROGRESSIVE",
+                  "SceneChangeDetect": "ENABLED",
+                  "SpatialAq": "ENABLED",
+                  "SubgopLength": "FIXED",
+                  "Syntax": "DEFAULT",
+                  "TemporalAq": "ENABLED",
+                  "TimecodeInsertion": "PIC_TIMING_SEI"
+                }
+              },
+              "Height": 540,
+              "Name": "video_540p_4mb",
+              "RespondToAfd": "NONE",
+              "ScalingBehavior": "DEFAULT",
+              "Sharpness": 90,
+              "Width": 960
+            },
+            {
+              "CodecSettings": {
+                "H264Settings": {
+                  "AdaptiveQuantization": "AUTO",
+                  "AfdSignaling": "NONE",
+                  "ColorMetadata": "INSERT",
+                  "EntropyEncoding": "CABAC",
+                  "FlickerAq": "ENABLED",
+                  "ForceFieldPictures": "DISABLED",
+                  "FramerateControl": "SPECIFIED",
+                  "FramerateDenominator": 1001,
+                  "FramerateNumerator": 60000,
+                  "GopBReference": "ENABLED",
+                  "GopClosedCadence": 1,
+                  "GopNumBFrames": 3,
+                  "GopSize": 1,
+                  "GopSizeUnits": "SECONDS",
+                  "Level": "H264_LEVEL_AUTO",
+                  "LookAheadRateControl": "MEDIUM",
+                  "MaxBitrate": 4000000,
+                  "NumRefFrames": 2,
+                  "ParControl": "SPECIFIED",
+                  "ParDenominator": 1,
+                  "ParNumerator": 1,
+                  "Profile": "MAIN",
+                  "QvbrQualityLevel": 7,
+                  "RateControlMode": "QVBR",
+                  "ScanType": "PROGRESSIVE",
+                  "SceneChangeDetect": "ENABLED",
+                  "SpatialAq": "ENABLED",
+                  "SubgopLength": "FIXED",
+                  "Syntax": "DEFAULT",
+                  "TemporalAq": "ENABLED",
+                  "TimecodeInsertion": "PIC_TIMING_SEI"
+                }
+              },
+              "Height": 960,
+              "Name": "vertical_video_540p_4mb",
+              "RespondToAfd": "NONE",
+              "ScalingBehavior": "DEFAULT",
+              "Sharpness": 90,
+              "Width": 540
+            },
+            {
+              "CodecSettings": {
+                "H264Settings": {
+                  "AdaptiveQuantization": "AUTO",
+                  "AfdSignaling": "NONE",
+                  "ColorMetadata": "INSERT",
+                  "EntropyEncoding": "CABAC",
+                  "FlickerAq": "ENABLED",
+                  "ForceFieldPictures": "DISABLED",
+                  "FramerateControl": "SPECIFIED",
+                  "FramerateDenominator": 1001,
+                  "FramerateNumerator": 60000,
+                  "GopBReference": "ENABLED",
+                  "GopClosedCadence": 1,
+                  "GopNumBFrames": 3,
+                  "GopSize": 1,
+                  "GopSizeUnits": "SECONDS",
+                  "Level": "H264_LEVEL_AUTO",
+                  "LookAheadRateControl": "MEDIUM",
+                  "MaxBitrate": 2000000,
+                  "NumRefFrames": 3,
+                  "ParControl": "SPECIFIED",
+                  "ParDenominator": 1,
+                  "ParNumerator": 1,
+                  "Profile": "MAIN",
+                  "QvbrQualityLevel": 7,
+                  "RateControlMode": "QVBR",
+                  "ScanType": "PROGRESSIVE",
+                  "SceneChangeDetect": "ENABLED",
+                  "SpatialAq": "ENABLED",
+                  "SubgopLength": "FIXED",
+                  "Syntax": "DEFAULT",
+                  "TemporalAq": "ENABLED",
+                  "TimecodeInsertion": "PIC_TIMING_SEI"
+                }
+              },
+              "Height": 480,
+              "Name": "video_480p_2mb",
+              "RespondToAfd": "NONE",
+              "ScalingBehavior": "DEFAULT",
+              "Sharpness": 90,
+              "Width": 854
+            },
+            {
+              "CodecSettings": {
+                "H264Settings": {
+                  "AdaptiveQuantization": "AUTO",
+                  "AfdSignaling": "NONE",
+                  "ColorMetadata": "INSERT",
+                  "EntropyEncoding": "CABAC",
+                  "FlickerAq": "ENABLED",
+                  "ForceFieldPictures": "DISABLED",
+                  "FramerateControl": "SPECIFIED",
+                  "FramerateDenominator": 1001,
+                  "FramerateNumerator": 60000,
+                  "GopBReference": "ENABLED",
+                  "GopClosedCadence": 1,
+                  "GopNumBFrames": 3,
+                  "GopSize": 1,
+                  "GopSizeUnits": "SECONDS",
+                  "Level": "H264_LEVEL_AUTO",
+                  "LookAheadRateControl": "MEDIUM",
+                  "MaxBitrate": 2000000,
+                  "NumRefFrames": 3,
+                  "ParControl": "SPECIFIED",
+                  "ParDenominator": 1,
+                  "ParNumerator": 1,
+                  "Profile": "MAIN",
+                  "QvbrQualityLevel": 7,
+                  "RateControlMode": "QVBR",
+                  "ScanType": "PROGRESSIVE",
+                  "SceneChangeDetect": "ENABLED",
+                  "SpatialAq": "ENABLED",
+                  "SubgopLength": "FIXED",
+                  "Syntax": "DEFAULT",
+                  "TemporalAq": "ENABLED",
+                  "TimecodeInsertion": "PIC_TIMING_SEI"
+                }
+              },
+              "Height": 854,
+              "Name": "vertical_video_480p_2mb",
+              "RespondToAfd": "NONE",
+              "ScalingBehavior": "DEFAULT",
+              "Sharpness": 90,
+              "Width": 480
+            },
+            {
+              "CodecSettings": {
+                "H264Settings": {
+                  "AdaptiveQuantization": "AUTO",
+                  "AfdSignaling": "NONE",
+                  "ColorMetadata": "INSERT",
+                  "EntropyEncoding": "CABAC",
+                  "FlickerAq": "ENABLED",
+                  "ForceFieldPictures": "DISABLED",
+                  "FramerateControl": "SPECIFIED",
+                  "FramerateDenominator": 1001,
+                  "FramerateNumerator": 30000,
+                  "GopBReference": "ENABLED",
+                  "GopClosedCadence": 1,
+                  "GopNumBFrames": 3,
+                  "GopSize": 1,
+                  "GopSizeUnits": "SECONDS",
+                  "Level": "H264_LEVEL_AUTO",
+                  "LookAheadRateControl": "MEDIUM",
+                  "MaxBitrate": 1000000,
+                  "NumRefFrames": 1,
+                  "ParControl": "SPECIFIED",
+                  "ParDenominator": 1,
+                  "ParNumerator": 1,
+                  "Profile": "MAIN",
+                  "QvbrQualityLevel": 7,
+                  "RateControlMode": "QVBR",
+                  "ScanType": "PROGRESSIVE",
+                  "SceneChangeDetect": "ENABLED",
+                  "SpatialAq": "ENABLED",
+                  "SubgopLength": "FIXED",
+                  "Syntax": "DEFAULT",
+                  "TemporalAq": "ENABLED",
+                  "TimecodeInsertion": "PIC_TIMING_SEI"
+                }
+              },
+              "Height": 360,
+              "Name": "video_360p_1mb",
+              "RespondToAfd": "NONE",
+              "ScalingBehavior": "DEFAULT",
+              "Sharpness": 90,
+              "Width": 640
+            },
+            {
+              "CodecSettings": {
+                "H264Settings": {
+                  "AdaptiveQuantization": "AUTO",
+                  "AfdSignaling": "NONE",
+                  "ColorMetadata": "INSERT",
+                  "EntropyEncoding": "CABAC",
+                  "FlickerAq": "ENABLED",
+                  "ForceFieldPictures": "DISABLED",
+                  "FramerateControl": "SPECIFIED",
+                  "FramerateDenominator": 1001,
+                  "FramerateNumerator": 30000,
+                  "GopBReference": "ENABLED",
+                  "GopClosedCadence": 1,
+                  "GopNumBFrames": 3,
+                  "GopSize": 1,
+                  "GopSizeUnits": "SECONDS",
+                  "Level": "H264_LEVEL_AUTO",
+                  "LookAheadRateControl": "MEDIUM",
+                  "MaxBitrate": 1000000,
+                  "NumRefFrames": 1,
+                  "ParControl": "SPECIFIED",
+                  "ParDenominator": 1,
+                  "ParNumerator": 1,
+                  "Profile": "MAIN",
+                  "QvbrQualityLevel": 7,
+                  "RateControlMode": "QVBR",
+                  "ScanType": "PROGRESSIVE",
+                  "SceneChangeDetect": "ENABLED",
+                  "SpatialAq": "ENABLED",
+                  "SubgopLength": "FIXED",
+                  "Syntax": "DEFAULT",
+                  "TemporalAq": "ENABLED",
+                  "TimecodeInsertion": "PIC_TIMING_SEI"
+                }
+              },
+              "Height": 640,
+              "Name": "vertical_video_360p_1mb",
+              "RespondToAfd": "NONE",
+              "ScalingBehavior": "DEFAULT",
+              "Sharpness": 90,
+              "Width": 360
+            },
+            {
+              "CodecSettings": {
+                "H264Settings": {
+                  "AdaptiveQuantization": "AUTO",
+                  "AfdSignaling": "NONE",
+                  "ColorMetadata": "INSERT",
+                  "EntropyEncoding": "CABAC",
+                  "FlickerAq": "ENABLED",
+                  "ForceFieldPictures": "DISABLED",
+                  "FramerateControl": "SPECIFIED",
+                  "FramerateDenominator": 1001,
+                  "FramerateNumerator": 30000,
+                  "GopBReference": "ENABLED",
+                  "GopClosedCadence": 1,
+                  "GopNumBFrames": 3,
+                  "GopSize": 1,
+                  "GopSizeUnits": "SECONDS",
+                  "Level": "H264_LEVEL_AUTO",
+                  "LookAheadRateControl": "MEDIUM",
+                  "MaxBitrate": 500000,
+                  "NumRefFrames": 1,
+                  "ParControl": "SPECIFIED",
+                  "ParDenominator": 1,
+                  "ParNumerator": 1,
+                  "Profile": "MAIN",
+                  "QvbrQualityLevel": 7,
+                  "RateControlMode": "QVBR",
+                  "ScanType": "PROGRESSIVE",
+                  "SceneChangeDetect": "ENABLED",
+                  "SpatialAq": "ENABLED",
+                  "SubgopLength": "FIXED",
+                  "Syntax": "DEFAULT",
+                  "TemporalAq": "ENABLED",
+                  "TimecodeInsertion": "PIC_TIMING_SEI"
+                }
+              },
+              "Height": 240,
+              "Name": "video_240p_500k",
+              "RespondToAfd": "NONE",
+              "ScalingBehavior": "DEFAULT",
+              "Sharpness": 90,
+              "Width": 426
+            },
+            {
+              "CodecSettings": {
+                "H264Settings": {
+                  "AdaptiveQuantization": "AUTO",
+                  "AfdSignaling": "NONE",
+                  "ColorMetadata": "INSERT",
+                  "EntropyEncoding": "CABAC",
+                  "FlickerAq": "ENABLED",
+                  "ForceFieldPictures": "DISABLED",
+                  "FramerateControl": "SPECIFIED",
+                  "FramerateDenominator": 1001,
+                  "FramerateNumerator": 30000,
+                  "GopBReference": "ENABLED",
+                  "GopClosedCadence": 1,
+                  "GopNumBFrames": 3,
+                  "GopSize": 1,
+                  "GopSizeUnits": "SECONDS",
+                  "Level": "H264_LEVEL_AUTO",
+                  "LookAheadRateControl": "MEDIUM",
+                  "MaxBitrate": 500000,
+                  "NumRefFrames": 1,
+                  "ParControl": "SPECIFIED",
+                  "ParDenominator": 1,
+                  "ParNumerator": 1,
+                  "Profile": "MAIN",
+                  "QvbrQualityLevel": 7,
+                  "RateControlMode": "QVBR",
+                  "ScanType": "PROGRESSIVE",
+                  "SceneChangeDetect": "ENABLED",
+                  "SpatialAq": "ENABLED",
+                  "SubgopLength": "FIXED",
+                  "Syntax": "DEFAULT",
+                  "TemporalAq": "ENABLED",
+                  "TimecodeInsertion": "PIC_TIMING_SEI"
+                }
+              },
+              "Height": 426,
+              "Name": "vertical_video_240p_500k",
+              "RespondToAfd": "NONE",
+              "ScalingBehavior": "DEFAULT",
+              "Sharpness": 90,
+              "Width": 240
+            }
+          ]
+        },
+        "InputAttachments": [
+          {
+            "InputAttachmentName": "workshop-input",
+            "InputId": {
+              "Ref": "MediaLiveInput"
+            },
+            "InputSettings": {
+              "DeblockFilter": "DISABLED",
+              "DenoiseFilter": "DISABLED",
+              "FilterStrength": 1,
+              "InputFilter": "AUTO",
+              "Smpte2038DataPreference": "IGNORE",
+              "SourceEndBehavior": "CONTINUE"
+            }
+          }
+        ],
+        "InputSpecification": {
+          "Codec": "AVC",
+          "MaximumBitrate": "MAX_20_MBPS",
+          "Resolution": "HD"
+        },
+        "LogLevel": "ERROR",
+        "Name": "workshop-channel",
+        "RoleArn": {
+          "Fn::GetAtt": [
+            "MediaLiveRole1149D189",
+            "Arn"
+          ]
+        }
+      },
+      "DependsOn": [
+        "HorizontalChannel",
+        "VerticalChannel"
+      ]
+    },
+    "ConnectionsTable8000B8A1": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "connectionId",
+            "AttributeType": "S"
+          }
+        ],
+        "BillingMode": "PAY_PER_REQUEST",
+        "KeySchema": [
+          {
+            "AttributeName": "connectionId",
+            "KeyType": "HASH"
+          }
+        ],
+        "SSESpecification": {
+          "SSEEnabled": true
+        }
+      },
+      "UpdateReplacePolicy": "Delete",
+      "DeletionPolicy": "Delete"
+    },
+    "HighlightsTable594BCA1E": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "id",
+            "AttributeType": "S"
+          }
+        ],
+        "BillingMode": "PAY_PER_REQUEST",
+        "KeySchema": [
+          {
+            "AttributeName": "id",
+            "KeyType": "HASH"
+          }
+        ],
+        "SSESpecification": {
+          "SSEEnabled": true
+        }
+      },
+      "UpdateReplacePolicy": "Delete",
+      "DeletionPolicy": "Delete"
+    },
+    "HighlightsWsApi7D2E628B": {
+      "Type": "AWS::ApiGatewayV2::Api",
+      "Properties": {
+        "Name": "workshop-highlights-ws",
+        "ProtocolType": "WEBSOCKET",
+        "RouteSelectionExpression": "$request.body.action"
+      }
+    },
+    "HighlightsWsApiconnectRouteConnectIntPermission4AB35541": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "WsConnect41AA3906",
+            "Arn"
+          ]
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":execute-api:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":",
+              {
+                "Ref": "HighlightsWsApi7D2E628B"
+              },
+              "/*$connect"
+            ]
+          ]
+        }
+      }
+    },
+    "HighlightsWsApiconnectRouteConnectIntB9143EB2": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "HighlightsWsApi7D2E628B"
+        },
+        "IntegrationType": "AWS_PROXY",
+        "IntegrationUri": {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":apigateway:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":lambda:path/2015-03-31/functions/",
+              {
+                "Fn::GetAtt": [
+                  "WsConnect41AA3906",
+                  "Arn"
+                ]
+              },
+              "/invocations"
+            ]
+          ]
+        }
+      }
+    },
+    "HighlightsWsApiconnectRoute99429E21": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "HighlightsWsApi7D2E628B"
+        },
+        "AuthorizationType": "NONE",
+        "RouteKey": "$connect",
+        "Target": {
+          "Fn::Join": [
+            "",
+            [
+              "integrations/",
+              {
+                "Ref": "HighlightsWsApiconnectRouteConnectIntB9143EB2"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "HighlightsWsApidisconnectRouteDisconnectIntPermissionCCFD9380": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "WsDisconnect817EF55B",
+            "Arn"
+          ]
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":execute-api:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":",
+              {
+                "Ref": "HighlightsWsApi7D2E628B"
+              },
+              "/*$disconnect"
+            ]
+          ]
+        }
+      }
+    },
+    "HighlightsWsApidisconnectRouteDisconnectInt0194AA3D": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "HighlightsWsApi7D2E628B"
+        },
+        "IntegrationType": "AWS_PROXY",
+        "IntegrationUri": {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":apigateway:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":lambda:path/2015-03-31/functions/",
+              {
+                "Fn::GetAtt": [
+                  "WsDisconnect817EF55B",
+                  "Arn"
+                ]
+              },
+              "/invocations"
+            ]
+          ]
+        }
+      }
+    },
+    "HighlightsWsApidisconnectRoute10DC5F02": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "HighlightsWsApi7D2E628B"
+        },
+        "AuthorizationType": "NONE",
+        "RouteKey": "$disconnect",
+        "Target": {
+          "Fn::Join": [
+            "",
+            [
+              "integrations/",
+              {
+                "Ref": "HighlightsWsApidisconnectRouteDisconnectInt0194AA3D"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "HighlightsWsStageCB4348BA": {
+      "Type": "AWS::ApiGatewayV2::Stage",
+      "Properties": {
+        "ApiId": {
+          "Ref": "HighlightsWsApi7D2E628B"
+        },
+        "AutoDeploy": true,
+        "StageName": "live"
+      }
+    },
+    "WsConnectServiceRoleCFFF046B": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "WsConnectServiceRoleDefaultPolicyB3EFDBD1": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "dynamodb:BatchWriteItem",
+                "dynamodb:PutItem",
+                "dynamodb:UpdateItem",
+                "dynamodb:DeleteItem",
+                "dynamodb:DescribeTable"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "ConnectionsTable8000B8A1",
+                    "Arn"
+                  ]
+                }
+              ]
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "WsConnectServiceRoleDefaultPolicyB3EFDBD1",
+        "Roles": [
+          {
+            "Ref": "WsConnectServiceRoleCFFF046B"
+          }
+        ]
+      }
+    },
+    "WsConnect41AA3906": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Code": {
+          "ZipFile": "# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.\n# SPDX-License-Identifier: MIT-0\nimport boto3, os\nddb = boto3.resource(\"dynamodb\").Table(os.environ[\"CONNECTIONS_TABLE\"])\ndef handler(event, ctx):\n    ddb.put_item(Item={\"connectionId\": event[\"requestContext\"][\"connectionId\"]})\n    return {\"statusCode\": 200}"
+        },
+        "Environment": {
+          "Variables": {
+            "CONNECTIONS_TABLE": {
+              "Ref": "ConnectionsTable8000B8A1"
+            }
+          }
+        },
+        "Handler": "index.handler",
+        "Role": {
+          "Fn::GetAtt": [
+            "WsConnectServiceRoleCFFF046B",
+            "Arn"
+          ]
+        },
+        "Runtime": "python3.12",
+        "Timeout": 5
+      },
+      "DependsOn": [
+        "WsConnectServiceRoleDefaultPolicyB3EFDBD1",
+        "WsConnectServiceRoleCFFF046B"
+      ]
+    },
+    "WsDisconnectServiceRole807438D6": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "WsDisconnectServiceRoleDefaultPolicyAB1BA126": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "dynamodb:BatchWriteItem",
+                "dynamodb:PutItem",
+                "dynamodb:UpdateItem",
+                "dynamodb:DeleteItem",
+                "dynamodb:DescribeTable"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "ConnectionsTable8000B8A1",
+                    "Arn"
+                  ]
+                }
+              ]
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "WsDisconnectServiceRoleDefaultPolicyAB1BA126",
+        "Roles": [
+          {
+            "Ref": "WsDisconnectServiceRole807438D6"
+          }
+        ]
+      }
+    },
+    "WsDisconnect817EF55B": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Code": {
+          "ZipFile": "# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.\n# SPDX-License-Identifier: MIT-0\nimport boto3, os\nddb = boto3.resource(\"dynamodb\").Table(os.environ[\"CONNECTIONS_TABLE\"])\ndef handler(event, ctx):\n    ddb.delete_item(Key={\"connectionId\": event[\"requestContext\"][\"connectionId\"]})\n    return {\"statusCode\": 200}"
+        },
+        "Environment": {
+          "Variables": {
+            "CONNECTIONS_TABLE": {
+              "Ref": "ConnectionsTable8000B8A1"
+            }
+          }
+        },
+        "Handler": "index.handler",
+        "Role": {
+          "Fn::GetAtt": [
+            "WsDisconnectServiceRole807438D6",
+            "Arn"
+          ]
+        },
+        "Runtime": "python3.12",
+        "Timeout": 5
+      },
+      "DependsOn": [
+        "WsDisconnectServiceRoleDefaultPolicyAB1BA126",
+        "WsDisconnectServiceRole807438D6"
+      ]
+    },
+    "HighlightIngestServiceRoleBEC67588": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+              ]
+            ]
+          }
+        ]
+      },
+      "DependsOn": [
+        "HighlightsWsApiconnectRouteConnectIntPermission4AB35541",
+        "HighlightsWsApiconnectRouteConnectIntB9143EB2",
+        "HighlightsWsApiconnectRoute99429E21",
+        "HighlightsWsApidisconnectRouteDisconnectIntPermissionCCFD9380",
+        "HighlightsWsApidisconnectRouteDisconnectInt0194AA3D",
+        "HighlightsWsApidisconnectRoute10DC5F02",
+        "HighlightsWsApi7D2E628B"
+      ]
+    },
+    "HighlightIngestServiceRoleDefaultPolicy4883EED3": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "dynamodb:BatchWriteItem",
+                "dynamodb:PutItem",
+                "dynamodb:UpdateItem",
+                "dynamodb:DeleteItem",
+                "dynamodb:DescribeTable"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "HighlightsTable594BCA1E",
+                    "Arn"
+                  ]
+                }
+              ]
+            },
+            {
+              "Action": [
+                "dynamodb:BatchGetItem",
+                "dynamodb:Query",
+                "dynamodb:GetItem",
+                "dynamodb:Scan",
+                "dynamodb:ConditionCheckItem",
+                "dynamodb:BatchWriteItem",
+                "dynamodb:PutItem",
+                "dynamodb:UpdateItem",
+                "dynamodb:DeleteItem",
+                "dynamodb:DescribeTable"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "ConnectionsTable8000B8A1",
+                    "Arn"
+                  ]
+                }
+              ]
+            },
+            {
+              "Action": [
+                "dynamodb:GetRecords",
+                "dynamodb:GetShardIterator"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "ConnectionsTable8000B8A1",
+                    "Arn"
+                  ]
+                }
+              ]
+            },
+            {
+              "Action": "execute-api:ManageConnections",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:aws:execute-api:",
+                    {
+                      "Ref": "AWS::Region"
+                    },
+                    ":",
+                    {
+                      "Ref": "AWS::AccountId"
+                    },
+                    ":",
+                    {
+                      "Ref": "HighlightsWsApi7D2E628B"
+                    },
+                    "/live/POST/@connections/*"
+                  ]
+                ]
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "HighlightIngestServiceRoleDefaultPolicy4883EED3",
+        "Roles": [
+          {
+            "Ref": "HighlightIngestServiceRoleBEC67588"
+          }
+        ]
+      },
+      "DependsOn": [
+        "HighlightsWsApiconnectRouteConnectIntPermission4AB35541",
+        "HighlightsWsApiconnectRouteConnectIntB9143EB2",
+        "HighlightsWsApiconnectRoute99429E21",
+        "HighlightsWsApidisconnectRouteDisconnectIntPermissionCCFD9380",
+        "HighlightsWsApidisconnectRouteDisconnectInt0194AA3D",
+        "HighlightsWsApidisconnectRoute10DC5F02",
+        "HighlightsWsApi7D2E628B"
+      ]
+    },
+    "HighlightIngestEventRule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Description": "Route Elemental Inference clip metadata events to HighlightIngest",
+        "EventPattern": {
+          "source": ["aws.elemental-inference"],
+          "detail-type": ["Clip Metadata Generated"]
+        },
+        "State": "ENABLED",
+        "Targets": [
+          {
+            "Arn": {
+              "Fn::GetAtt": [
+                "HighlightIngest1F9A5B2F",
+                "Arn"
+              ]
+            },
+            "Id": "HighlightIngestTarget"
+          }
+        ]
+      }
+    },
+    "HighlightIngestEventPermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "HighlightIngest1F9A5B2F",
+            "Arn"
+          ]
+        },
+        "Principal": "events.amazonaws.com",
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "HighlightIngestEventRule",
+            "Arn"
+          ]
+        }
+      }
+    },
+    "HighlightIngest1F9A5B2F": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Code": {
+          "ZipFile": "# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.\n# SPDX-License-Identifier: MIT-0\nimport boto3, json, os, uuid\nfrom datetime import datetime, timezone\nfrom decimal import Decimal\nfrom math import floor, ceil\n\nddb = boto3.resource(\"dynamodb\")\nhighlights = ddb.Table(os.environ[\"HIGHLIGHTS_TABLE\"])\nconnections = ddb.Table(os.environ[\"CONNECTIONS_TABLE\"])\napigw = boto3.client(\"apigatewaymanagementapi\", endpoint_url=os.environ[\"WEBSOCKET_ENDPOINT\"])\n\ndef handler(event, ctx):\n    detail = event[\"detail\"]\n    ts = detail[\"timescale\"]\n    raw_start = detail[\"startPts\"] / ts\n    raw_end = detail[\"endPts\"] / ts\n    dur = raw_end - raw_start\n    item = {\n        \"id\": str(uuid.uuid4()),\n        \"feedArn\": event.get(\"resources\", [\"\"])[0],\n        \"startPts\": detail[\"startPts\"],\n        \"endPts\": detail[\"endPts\"],\n        \"timescale\": ts,\n        \"tags\": detail.get(\"tags\", []),\n        \"timestamp\": datetime.now(timezone.utc).isoformat(),\n        \"startEpoch\": floor(raw_start),\n        \"endEpoch\": ceil(raw_end),\n        \"duration\": Decimal(str(round(dur, 1))),\n        \"rawEvent\": event,\n    }\n    highlights.put_item(Item=item)\n    payload = json.dumps({k: float(v) if isinstance(v, Decimal) else v for k, v in item.items()}, default=str).encode()\n    for c in connections.scan(ProjectionExpression=\"connectionId\").get(\"Items\", []):\n        try:\n            apigw.post_to_connection(ConnectionId=c[\"connectionId\"], Data=payload)\n        except apigw.exceptions.GoneException:\n            connections.delete_item(Key={\"connectionId\": c[\"connectionId\"]})\n    return {\"statusCode\": 200}"
+        },
+        "Environment": {
+          "Variables": {
+            "HIGHLIGHTS_TABLE": {
+              "Ref": "HighlightsTable594BCA1E"
+            },
+            "CONNECTIONS_TABLE": {
+              "Ref": "ConnectionsTable8000B8A1"
+            },
+            "WEBSOCKET_ENDPOINT": {
+              "Fn::Join": [
+                "",
+                [
+                  "https://",
+                  {
+                    "Ref": "HighlightsWsApi7D2E628B"
+                  },
+                  ".execute-api.",
+                  {
+                    "Ref": "AWS::Region"
+                  },
+                  ".amazonaws.com/live"
+                ]
+              ]
+            }
+          }
+        },
+        "Handler": "index.handler",
+        "Role": {
+          "Fn::GetAtt": [
+            "HighlightIngestServiceRoleBEC67588",
+            "Arn"
+          ]
+        },
+        "Runtime": "python3.12",
+        "Timeout": 30
+      },
+      "DependsOn": [
+        "HighlightIngestServiceRoleDefaultPolicy4883EED3",
+        "HighlightIngestServiceRoleBEC67588",
+        "HighlightsWsApiconnectRouteConnectIntPermission4AB35541",
+        "HighlightsWsApiconnectRouteConnectIntB9143EB2",
+        "HighlightsWsApiconnectRoute99429E21",
+        "HighlightsWsApidisconnectRouteDisconnectIntPermissionCCFD9380",
+        "HighlightsWsApidisconnectRouteDisconnectInt0194AA3D",
+        "HighlightsWsApidisconnectRoute10DC5F02",
+        "HighlightsWsApi7D2E628B"
+      ]
+    },
+    "GetHighlightsServiceRole9EF4310E": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "GetHighlightsServiceRoleDefaultPolicyA0609387": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "dynamodb:BatchGetItem",
+                "dynamodb:Query",
+                "dynamodb:GetItem",
+                "dynamodb:Scan",
+                "dynamodb:ConditionCheckItem",
+                "dynamodb:DescribeTable"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "HighlightsTable594BCA1E",
+                    "Arn"
+                  ]
+                }
+              ]
+            },
+            {
+              "Action": [
+                "dynamodb:GetRecords",
+                "dynamodb:GetShardIterator"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "HighlightsTable594BCA1E",
+                    "Arn"
+                  ]
+                }
+              ]
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "GetHighlightsServiceRoleDefaultPolicyA0609387",
+        "Roles": [
+          {
+            "Ref": "GetHighlightsServiceRole9EF4310E"
+          }
+        ]
+      }
+    },
+    "GetHighlightsC4ABAF28": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Code": {
+          "ZipFile": "# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.\n# SPDX-License-Identifier: MIT-0\nimport boto3, json, os\nfrom decimal import Decimal\n\ntable = boto3.resource(\"dynamodb\").Table(os.environ[\"HIGHLIGHTS_TABLE\"])\n\ndef handler(event, ctx):\n    params = event.get(\"queryStringParameters\") or {}\n    kwargs = {\"Limit\": 200}\n    if params.get(\"cursor\"):\n        kwargs[\"ExclusiveStartKey\"] = json.loads(params[\"cursor\"])\n    res = table.scan(**kwargs)\n    items = sorted(res.get(\"Items\", []), key=lambda x: x.get(\"timestamp\", \"\"), reverse=True)\n    body = {\"items\": items}\n    if \"LastEvaluatedKey\" in res:\n        body[\"nextCursor\"] = json.dumps(res[\"LastEvaluatedKey\"], default=str)\n    return {\n        \"statusCode\": 200,\n        \"headers\": {\"Content-Type\": \"application/json\", \"Access-Control-Allow-Origin\": \"*\"},\n        \"body\": json.dumps(body, default=lambda o: float(o) if isinstance(o, Decimal) else str(o)),\n    }"
+        },
+        "Environment": {
+          "Variables": {
+            "HIGHLIGHTS_TABLE": {
+              "Ref": "HighlightsTable594BCA1E"
+            }
+          }
+        },
+        "Handler": "index.handler",
+        "Role": {
+          "Fn::GetAtt": [
+            "GetHighlightsServiceRole9EF4310E",
+            "Arn"
+          ]
+        },
+        "Runtime": "python3.12",
+        "Timeout": 10
+      },
+      "DependsOn": [
+        "GetHighlightsServiceRoleDefaultPolicyA0609387",
+        "GetHighlightsServiceRole9EF4310E"
+      ]
+    },
+    "HighlightsHttpApiD848F431": {
+      "Type": "AWS::ApiGatewayV2::Api",
+      "Properties": {
+        "CorsConfiguration": {
+          "AllowHeaders": [
+            "*"
+          ],
+          "AllowMethods": [
+            "GET",
+            "POST"
+          ],
+          "AllowOrigins": [
+            "*"
+          ]
+        },
+        "Name": "workshop-highlights-api",
+        "ProtocolType": "HTTP"
+      }
+    },
+    "HighlightsHttpApiDefaultStage48571FD3": {
+      "Type": "AWS::ApiGatewayV2::Stage",
+      "Properties": {
+        "ApiId": {
+          "Ref": "HighlightsHttpApiD848F431"
+        },
+        "AutoDeploy": true,
+        "StageName": "$default"
+      }
+    },
+    "HighlightsHttpApiGETeventsGetEventsIntEA8C409D": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "HighlightsHttpApiD848F431"
+        },
+        "IntegrationType": "AWS_PROXY",
+        "IntegrationUri": {
+          "Fn::GetAtt": [
+            "GetHighlightsC4ABAF28",
+            "Arn"
+          ]
+        },
+        "PayloadFormatVersion": "2.0"
+      }
+    },
+    "HighlightsHttpApiGETeventsGetEventsIntPermissionC337E9FC": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "GetHighlightsC4ABAF28",
+            "Arn"
+          ]
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":execute-api:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":",
+              {
+                "Ref": "HighlightsHttpApiD848F431"
+              },
+              "/*/*/events"
+            ]
+          ]
+        }
+      }
+    },
+    "HighlightsHttpApiGETevents30A6E034": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "HighlightsHttpApiD848F431"
+        },
+        "AuthorizationType": "NONE",
+        "RouteKey": "GET /events",
+        "Target": {
+          "Fn::Join": [
+            "",
+            [
+              "integrations/",
+              {
+                "Ref": "HighlightsHttpApiGETeventsGetEventsIntEA8C409D"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "HighlightsHttpApiPOSTreelCreateReelInt21C957BE": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "HighlightsHttpApiD848F431"
+        },
+        "IntegrationType": "AWS_PROXY",
+        "IntegrationUri": {
+          "Fn::GetAtt": [
+            "CreateReelEE43CF4A",
+            "Arn"
+          ]
+        },
+        "PayloadFormatVersion": "2.0"
+      }
+    },
+    "HighlightsHttpApiPOSTreelCreateReelIntPermission75E538A1": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "CreateReelEE43CF4A",
+            "Arn"
+          ]
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":execute-api:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":",
+              {
+                "Ref": "HighlightsHttpApiD848F431"
+              },
+              "/*/*/reel"
+            ]
+          ]
+        }
+      }
+    },
+    "HighlightsHttpApiPOSTreel8E3DD123": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "HighlightsHttpApiD848F431"
+        },
+        "AuthorizationType": "NONE",
+        "RouteKey": "POST /reel",
+        "Target": {
+          "Fn::Join": [
+            "",
+            [
+              "integrations/",
+              {
+                "Ref": "HighlightsHttpApiPOSTreelCreateReelInt21C957BE"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "HighlightsHttpApiGETreeljobIdGetReelIntB6C5F366": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "HighlightsHttpApiD848F431"
+        },
+        "IntegrationType": "AWS_PROXY",
+        "IntegrationUri": {
+          "Fn::GetAtt": [
+            "GetReelEC55D036",
+            "Arn"
+          ]
+        },
+        "PayloadFormatVersion": "2.0"
+      }
+    },
+    "HighlightsHttpApiGETreeljobIdGetReelIntPermission7FCE1CB0": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "GetReelEC55D036",
+            "Arn"
+          ]
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":execute-api:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":",
+              {
+                "Ref": "HighlightsHttpApiD848F431"
+              },
+              "/*/*/reel/{jobId}"
+            ]
+          ]
+        }
+      }
+    },
+    "HighlightsHttpApiGETreeljobId68A16E59": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "HighlightsHttpApiD848F431"
+        },
+        "AuthorizationType": "NONE",
+        "RouteKey": "GET /reel/{jobId}",
+        "Target": {
+          "Fn::Join": [
+            "",
+            [
+              "integrations/",
+              {
+                "Ref": "HighlightsHttpApiGETreeljobIdGetReelIntB6C5F366"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "SiteBucket397A1860": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketName": {
+          "Ref": "SiteBucketName"
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        }
+      },
+      "UpdateReplacePolicy": "Delete",
+      "DeletionPolicy": "Delete"
+    },
+    "SiteBucketPolicy3AC1D0F8": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "SiteBucket397A1860"
+        },
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "s3:GetObject",
+              "Condition": {
+                "StringEquals": {
+                  "AWS:SourceArn": {
+                    "Fn::Join": [
+                      "",
+                      [
+                        "arn:",
+                        {
+                          "Ref": "AWS::Partition"
+                        },
+                        ":cloudfront::",
+                        {
+                          "Ref": "AWS::AccountId"
+                        },
+                        ":distribution/",
+                        {
+                          "Ref": "Distribution830FAC52"
+                        }
+                      ]
+                    ]
+                  }
+                }
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudfront.amazonaws.com"
+              },
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    {
+                      "Fn::GetAtt": [
+                        "SiteBucket397A1860",
+                        "Arn"
+                      ]
+                    },
+                    "/*"
+                  ]
+                ]
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        }
+      }
+    },
+    "DistributionOrigin1S3OriginAccessControlEB606076": {
+      "Type": "AWS::CloudFront::OriginAccessControl",
+      "Properties": {
+        "OriginAccessControlConfig": {
+          "Name": "ParticipantStackDistributionOrigin1S3OriginAccessControl5CFA887F",
+          "OriginAccessControlOriginType": "s3",
+          "SigningBehavior": "always",
+          "SigningProtocol": "sigv4"
+        }
+      }
+    },
+    "Distribution830FAC52": {
+      "Type": "AWS::CloudFront::Distribution",
+      "Properties": {
+        "DistributionConfig": {
+          "DefaultCacheBehavior": {
+            "CachePolicyId": "658327ea-f89d-4fab-a63d-7e88639e58f6",
+            "Compress": true,
+            "TargetOriginId": "ParticipantStackDistributionOrigin1669EC3AC",
+            "ViewerProtocolPolicy": "redirect-to-https"
+          },
+          "DefaultRootObject": "player.html",
+          "Enabled": true,
+          "HttpVersion": "http2",
+          "IPV6Enabled": true,
+          "Origins": [
+            {
+              "DomainName": {
+                "Fn::GetAtt": [
+                  "SiteBucket397A1860",
+                  "RegionalDomainName"
+                ]
+              },
+              "Id": "ParticipantStackDistributionOrigin1669EC3AC",
+              "OriginAccessControlId": {
+                "Fn::GetAtt": [
+                  "DistributionOrigin1S3OriginAccessControlEB606076",
+                  "Id"
+                ]
+              },
+              "S3OriginConfig": {
+                "OriginAccessIdentity": ""
+              }
+            }
+          ]
+        }
+      }
+    },
+    "ReelBucketC62FB109": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketName": {
+          "Ref": "ReelBucketName"
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "CorsConfiguration": {
+          "CorsRules": [
+            {
+              "AllowedMethods": [
+                "GET"
+              ],
+              "AllowedOrigins": [
+                "*"
+              ]
+            }
+          ]
+        }
+      },
+      "UpdateReplacePolicy": "Delete",
+      "DeletionPolicy": "Delete"
+    },
+    "ReelBucketPolicy5D2F5E69": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "ReelBucketC62FB109"
+        },
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "s3:PutObject",
+                "s3:GetBucketLocation"
+              ],
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "mediapackagev2.amazonaws.com"
+              },
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "ReelBucketC62FB109",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      {
+                        "Fn::GetAtt": [
+                          "ReelBucketC62FB109",
+                          "Arn"
+                        ]
+                      },
+                      "/*"
+                    ]
+                  ]
+                }
+              ]
+            }
+          ],
+          "Version": "2012-10-17"
+        }
+      }
+    },
+    "MediaConvertRole031A64A9": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "mediaconvert.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "Policies": [
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": [
+                    "s3:GetObject",
+                    "s3:PutObject"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Join": [
+                      "",
+                      [
+                        {
+                          "Fn::GetAtt": [
+                            "ReelBucketC62FB109",
+                            "Arn"
+                          ]
+                        },
+                        "/*"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              "Version": "2012-10-17"
+            },
+            "PolicyName": "ReelAccess"
+          }
+        ]
+      }
+    },
+    "CreateReelServiceRoleF7BB9114": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "CreateReelServiceRoleDefaultPolicy3EB05084": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "mediaconvert:CreateJob",
+                "mediaconvert:DescribeEndpoints"
+              ],
+              "Effect": "Allow",
+              "Resource": "*"
+            },
+            {
+              "Action": "iam:PassRole",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "MediaConvertRole031A64A9",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Action": [
+                "mediapackagev2:CreateHarvestJob",
+                "mediapackagev2:HarvestObject"
+              ],
+              "Effect": "Allow",
+              "Resource": "*"
+            },
+            {
+              "Action": [
+                "s3:GetObject*",
+                "s3:GetBucket*",
+                "s3:List*",
+                "s3:DeleteObject*",
+                "s3:PutObject",
+                "s3:PutObjectLegalHold",
+                "s3:PutObjectRetention",
+                "s3:PutObjectTagging",
+                "s3:PutObjectVersionTagging",
+                "s3:Abort*"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "ReelBucketC62FB109",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      {
+                        "Fn::GetAtt": [
+                          "ReelBucketC62FB109",
+                          "Arn"
+                        ]
+                      },
+                      "/*"
+                    ]
+                  ]
+                }
+              ]
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "CreateReelServiceRoleDefaultPolicy3EB05084",
+        "Roles": [
+          {
+            "Ref": "CreateReelServiceRoleF7BB9114"
+          }
+        ]
+      }
+    },
+    "CreateReelEE43CF4A": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Code": {
+          "ZipFile": "\n# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.\n# SPDX-License-Identifier: MIT-0\nimport boto3,json,os,uuid\nfrom datetime import datetime,timezone,timedelta\ns3=boto3.client('s3')\nemp=boto3.client('mediapackagev2')\nBUCKET=os.environ['REEL_BUCKET']\nCG=os.environ['CHANNEL_GROUP']\nCH=os.environ['CHANNEL_NAME']\nEP=os.environ['ENDPOINT_NAME']\n\ndef handler(event,ctx):\n    body=json.loads(event.get('body','[]'))\n    if not body: return{'statusCode':400,'headers':{'Access-Control-Allow-Origin':'*'},'body':'No clips'}\n    reel_id=str(uuid.uuid4())[:8]\n    prefix=f'reels/{reel_id}'\n    harvests=[]\n    for i,c in enumerate(body):\n        start=datetime.fromtimestamp(c['start'],tz=timezone.utc)\n        end=datetime.fromtimestamp(c['end'],tz=timezone.utc)\n        hj=emp.create_harvest_job(\n            ChannelGroupName=CG,ChannelName=CH,OriginEndpointName=EP,\n            HarvestJobName=f'{reel_id}-clip-{i}',\n            HarvestedManifests={'HlsManifests':[{'ManifestName':'index'}]},\n            ScheduleConfiguration={'StartTime':start,'EndTime':end},\n            Destination={'S3Destination':{'BucketName':BUCKET,'DestinationPath':f'{prefix}/clip_{i}/'}}\n        )\n        harvests.append({'id':hj['HarvestJobName'],'clip':i,'tag':c.get('tag','clip'),'duration':c.get('duration',0)})\n    manifest={'reelId':reel_id,'harvests':harvests,'mcJobId':None,'status':'HARVESTING'}\n    s3.put_object(Bucket=BUCKET,Key=f'{prefix}/manifest.json',Body=json.dumps(manifest),ContentType='application/json')\n    return{'statusCode':200,'headers':{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'},'body':json.dumps({'reelId':reel_id})}\n"
+        },
+        "Environment": {
+          "Variables": {
+            "REEL_BUCKET": {
+              "Ref": "ReelBucketC62FB109"
+            },
+            "MC_ROLE_ARN": {
+              "Fn::GetAtt": [
+                "MediaConvertRole031A64A9",
+                "Arn"
+              ]
+            },
+            "CHANNEL_GROUP": "nab-workshop",
+            "CHANNEL_NAME": "workshop-horizontal",
+            "ENDPOINT_NAME": "hls-horizontal"
+          }
+        },
+        "Handler": "index.handler",
+        "Role": {
+          "Fn::GetAtt": [
+            "CreateReelServiceRoleF7BB9114",
+            "Arn"
+          ]
+        },
+        "Runtime": "python3.12",
+        "Timeout": 60
+      },
+      "DependsOn": [
+        "CreateReelServiceRoleDefaultPolicy3EB05084",
+        "CreateReelServiceRoleF7BB9114"
+      ]
+    },
+    "GetReelServiceRole4A708B43": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "GetReelServiceRoleDefaultPolicy80199407": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "mediaconvert:CreateJob",
+                "mediaconvert:GetJob",
+                "mediaconvert:DescribeEndpoints"
+              ],
+              "Effect": "Allow",
+              "Resource": "*"
+            },
+            {
+              "Action": "mediapackagev2:GetHarvestJob",
+              "Effect": "Allow",
+              "Resource": "*"
+            },
+            {
+              "Action": "iam:PassRole",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "MediaConvertRole031A64A9",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Action": [
+                "s3:GetObject*",
+                "s3:GetBucket*",
+                "s3:List*",
+                "s3:DeleteObject*",
+                "s3:PutObject",
+                "s3:PutObjectLegalHold",
+                "s3:PutObjectRetention",
+                "s3:PutObjectTagging",
+                "s3:PutObjectVersionTagging",
+                "s3:Abort*"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "ReelBucketC62FB109",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      {
+                        "Fn::GetAtt": [
+                          "ReelBucketC62FB109",
+                          "Arn"
+                        ]
+                      },
+                      "/*"
+                    ]
+                  ]
+                }
+              ]
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "GetReelServiceRoleDefaultPolicy80199407",
+        "Roles": [
+          {
+            "Ref": "GetReelServiceRole4A708B43"
+          }
+        ]
+      }
+    },
+    "GetReelEC55D036": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Code": {
+          "ZipFile": "\n# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.\n# SPDX-License-Identifier: MIT-0\nimport boto3,json,os\ns3=boto3.client('s3')\nemp=boto3.client('mediapackagev2')\nmc=None\nBUCKET=os.environ['REEL_BUCKET']\n\ndef get_mc():\n    global mc\n    if not mc:\n        ep=boto3.client('mediaconvert').describe_endpoints(MaxResults=1)['Endpoints'][0]['Url']\n        mc=boto3.client('mediaconvert',endpoint_url=ep)\n    return mc\n\ndef handler(event,ctx):\n    reel_id=event['pathParameters']['jobId']\n    prefix=f'reels/{reel_id}'\n    try:\n        obj=s3.get_object(Bucket=BUCKET,Key=f'{prefix}/manifest.json')\n        manifest=json.loads(obj['Body'].read())\n    except: return{'statusCode':404,'headers':{'Access-Control-Allow-Origin':'*'},'body':'Not found'}\n\n    if manifest['status']=='HARVESTING':\n        all_done=True\n        for h in manifest['harvests']:\n            resp=emp.get_harvest_job(ChannelGroupName=os.environ.get('CHANNEL_GROUP',''),ChannelName=os.environ.get('CHANNEL_NAME',''),OriginEndpointName=os.environ.get('ENDPOINT_NAME',''),HarvestJobName=h['id'])\n            st=resp.get('Status','')\n            if st=='FAILED': manifest['status']='ERROR';break\n            if st!='COMPLETED': all_done=False\n        if manifest['status']!='ERROR' and all_done:\n            # All harvests done — create MediaConvert job\n            inputs=[]\n            for i,h in enumerate(manifest['harvests']):\n                inputs.append({'FileInput':f's3://{BUCKET}/{prefix}/clip_{i}/index.m3u8','AudioSelectors':{'Audio1':{'DefaultSelection':'DEFAULT'}},'TimecodeSource':'ZEROBASED'})\n            job=get_mc().create_job(Role=os.environ['MC_ROLE_ARN'],Settings={\n                'Inputs':inputs,\n                'OutputGroups':[{'Name':'File','OutputGroupSettings':{'Type':'FILE_GROUP_SETTINGS','FileGroupSettings':{'Destination':f's3://{BUCKET}/{prefix}/'}},'Outputs':[{'ContainerSettings':{'Container':'MP4','Mp4Settings':{}},'VideoDescription':{'CodecSettings':{'Codec':'H_264','H264Settings':{'RateControlMode':'QVBR','QvbrSettings':{'QvbrQualityLevel':7},'MaxBitrate':6000000}},'Width':1280,'Height':720},'AudioDescriptions':[{'CodecSettings':{'Codec':'AAC','AacSettings':{'Bitrate':192000,'CodingMode':'CODING_MODE_2_0','SampleRate':48000}},'AudioSourceName':'Audio1'}],'NameModifier':'_reel'}]}]\n            })\n            manifest['mcJobId']=job['Job']['Id']\n            manifest['status']='TRANSCODING'\n        s3.put_object(Bucket=BUCKET,Key=f'{prefix}/manifest.json',Body=json.dumps(manifest),ContentType='application/json')\n\n    elif manifest['status']=='TRANSCODING' and manifest.get('mcJobId'):\n        job=get_mc().get_job(Id=manifest['mcJobId'])['Job']\n        if job['Status']=='COMPLETE':\n            manifest['status']='COMPLETE'\n            manifest['reelKey']=f'{prefix}/index_reel.mp4'\n            s3.put_object(Bucket=BUCKET,Key=f'{prefix}/manifest.json',Body=json.dumps(manifest),ContentType='application/json')\n        elif job['Status']=='ERROR':\n            manifest['status']='ERROR'\n            s3.put_object(Bucket=BUCKET,Key=f'{prefix}/manifest.json',Body=json.dumps(manifest),ContentType='application/json')\n\n    result={'status':manifest['status']}\n    if manifest.get('reelKey'): result['url']=s3.generate_presigned_url('get_object',Params={'Bucket':BUCKET,'Key':manifest['reelKey']},ExpiresIn=3600)\n    return{'statusCode':200,'headers':{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'},'body':json.dumps(result)}\n"
+        },
+        "Environment": {
+          "Variables": {
+            "REEL_BUCKET": {
+              "Ref": "ReelBucketC62FB109"
+            },
+            "MC_ROLE_ARN": {
+              "Fn::GetAtt": [
+                "MediaConvertRole031A64A9",
+                "Arn"
+              ]
+            },
+            "CHANNEL_GROUP": "nab-workshop",
+            "CHANNEL_NAME": "workshop-horizontal",
+            "ENDPOINT_NAME": "hls-horizontal"
+          }
+        },
+        "Handler": "index.handler",
+        "Role": {
+          "Fn::GetAtt": [
+            "GetReelServiceRole4A708B43",
+            "Arn"
+          ]
+        },
+        "Runtime": "python3.12",
+        "Timeout": 30
+      },
+      "DependsOn": [
+        "GetReelServiceRoleDefaultPolicy80199407",
+        "GetReelServiceRole4A708B43"
+      ]
+    },
+    "CDKMetadata": {
+      "Type": "AWS::CDK::Metadata",
+      "Properties": {
+        "Analytics": "v2:deflate64:H4sIAAAAAAAA/2VRy27CMBD8Fu7GRaGHXmn64lQElXqsHHtJFxI7stdBKPK/104oSYtkaWb2MfZ6M57dP/DFTJzcXKrjvMKCdzsS8shi6KtDUfNuaypg+V73uDEVynOSAwusBoWiiS2ihDbjXUzl30JrqF6t8Q0bdaLvFkvUz1o1BjXdRv64VthCb7jWjaeJU2CVqAslePfitSQ0OiWnfAO2RueiCgxa0OTiIP4ySMTA1FmL2qg48IcohkRPAhMNloLgJM5pnk8odkYegVYNpqIE19jWeIJRrjVBacXvI/7Jf8Xxn8v+2oG8ETXJO+EYGXoSm5gF5pa8e/TJJRlc2ADjhqY6MFkZr/bWaOLdEzqyWPj+ZbvlsIKVlOBcHgusmezqJjxtDqEfDJzxVgK7ktw7MvUoo5mnuMPAtFHAD+6uzTIez2J2cIhz6zVhDXw74A/sQCbzmAIAAA=="
+      },
+      "Condition": "CDKMetadataAvailable"
+    }
+  },
+  "Outputs": {
+    "HighlightIngestFnArn": {
+      "Description": "ARN of the highlight ingest Lambda function",
+      "Value": {
+        "Fn::GetAtt": [
+          "HighlightIngest1F9A5B2F",
+          "Arn"
+        ]
+      }
+    },
+    "HighlightIngestFnName": {
+      "Description": "Name of the highlight ingest Lambda (EventBridge target)",
+      "Value": {
+        "Ref": "HighlightIngest1F9A5B2F"
+      }
+    },
+    "MediaLiveChannelId": {
+      "Description": "MediaLive channel ID",
+      "Value": {
+        "Ref": "MediaLiveChannel"
+      }
+    },
+    "HorizontalEndpointUrl": {
+      "Description": "HLS endpoint URL for horizontal (16:9) output",
+      "Value": {
+        "Fn::Select": [
+          0,
+          {
+            "Fn::GetAtt": [
+              "HorizontalEndpoint",
+              "HlsManifestUrls"
+            ]
+          }
+        ]
+      }
+    },
+    "VerticalEndpointUrl": {
+      "Description": "HLS endpoint URL for vertical (9:16) output",
+      "Value": {
+        "Fn::Select": [
+          0,
+          {
+            "Fn::GetAtt": [
+              "VerticalEndpoint",
+              "HlsManifestUrls"
+            ]
+          }
+        ]
+      }
+    },
+    "MediaConnectFlowArn": {
+      "Description": "MediaConnect receiver flow ARN",
+      "Value": {
+        "Fn::GetAtt": [
+          "MediaConnectFlow",
+          "FlowArn"
+        ]
+      }
+    },
+    "HighlightsWebSocketUrl": {
+      "Description": "WebSocket URL for real-time highlight events",
+      "Value": {
+        "Fn::Join": [
+          "",
+          [
+            "wss://",
+            {
+              "Ref": "HighlightsWsApi7D2E628B"
+            },
+            ".execute-api.",
+            {
+              "Ref": "AWS::Region"
+            },
+            ".",
+            {
+              "Ref": "AWS::URLSuffix"
+            },
+            "/live"
+          ]
+        ]
+      }
+    },
+    "HighlightsApiUrl": {
+      "Description": "REST API URL for highlights and reel endpoints",
+      "Value": {
+        "Fn::Join": [
+          "",
+          [
+            "https://",
+            {
+              "Ref": "HighlightsHttpApiD848F431"
+            },
+            ".execute-api.",
+            {
+              "Ref": "AWS::Region"
+            },
+            ".",
+            {
+              "Ref": "AWS::URLSuffix"
+            },
+            "/"
+          ]
+        ]
+      }
+    },
+    "CloudFrontUrl": {
+      "Description": "CloudFront distribution URL",
+      "Value": {
+        "Fn::Join": [
+          "",
+          [
+            "https://",
+            {
+              "Fn::GetAtt": [
+                "Distribution830FAC52",
+                "DomainName"
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "MediaConnectIngestIp": {
+      "Description": "MediaConnect ingest IP — configure your encoder to push to this IP:port using the SourceProtocol",
+      "Value": {
+        "Fn::GetAtt": [
+          "MediaConnectFlow",
+          "Source.IngestIp"
+        ]
+      }
+    },
+    "MediaConnectIngestPort": {
+      "Description": "MediaConnect ingest port (matches SourcePort parameter)",
+      "Value": {
+        "Ref": "SourcePort"
+      }
+    },
+    "SiteBucketName": {
+      "Description": "S3 bucket where player.html must be uploaded. Run: aws s3 cp player.html s3://<this>/player.html --content-type text/html --cache-control no-cache",
+      "Value": {
+        "Ref": "SiteBucket397A1860"
+      }
+    },
+    "PlayerUrl": {
+      "Description": "Player URL with endpoints pre-injected. Upload player.html to the SiteBucket first.",
+      "Value": {
+        "Fn::Join": [
+          "",
+          [
+            "https://",
+            {
+              "Fn::GetAtt": [
+                "Distribution830FAC52",
+                "DomainName"
+              ]
+            },
+            "/player.html?horizontal=",
+            {
+              "Fn::Select": [
+                0,
+                {
+                  "Fn::GetAtt": [
+                    "HorizontalEndpoint",
+                    "HlsManifestUrls"
+                  ]
+                }
+              ]
+            },
+            "&vertical=",
+            {
+              "Fn::Select": [
+                0,
+                {
+                  "Fn::GetAtt": [
+                    "VerticalEndpoint",
+                    "HlsManifestUrls"
+                  ]
+                }
+              ]
+            },
+            "&ws=wss://",
+            {
+              "Ref": "HighlightsWsApi7D2E628B"
+            },
+            ".execute-api.",
+            {
+              "Ref": "AWS::Region"
+            },
+            ".",
+            {
+              "Ref": "AWS::URLSuffix"
+            },
+            "/live&api=https://",
+            {
+              "Ref": "HighlightsHttpApiD848F431"
+            },
+            ".execute-api.",
+            {
+              "Ref": "AWS::Region"
+            },
+            ".",
+            {
+              "Ref": "AWS::URLSuffix"
+            },
+            "/"
+          ]
+        ]
+      }
+    }
+  },
+  "Conditions": {
+    "CDKMetadataAvailable": {
+      "Fn::Or": [
+        {
+          "Fn::Or": [
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "af-south-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "ap-east-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "ap-northeast-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "ap-northeast-2"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "ap-northeast-3"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "ap-south-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "ap-south-2"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "ap-southeast-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "ap-southeast-2"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "ap-southeast-3"
+              ]
+            }
+          ]
+        },
+        {
+          "Fn::Or": [
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "ap-southeast-4"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "ca-central-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "ca-west-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "cn-north-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "cn-northwest-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "eu-central-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "eu-central-2"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "eu-north-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "eu-south-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "eu-south-2"
+              ]
+            }
+          ]
+        },
+        {
+          "Fn::Or": [
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "eu-west-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "eu-west-2"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "eu-west-3"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "il-central-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "me-central-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "me-south-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "sa-east-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "us-east-1"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "us-east-2"
+              ]
+            },
+            {
+              "Fn::Equals": [
+                {
+                  "Ref": "AWS::Region"
+                },
+                "us-west-1"
+              ]
+            }
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "us-west-2"
+          ]
+        }
+      ]
+    }
+  }
+}
