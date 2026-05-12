@@ -29,3 +29,8 @@ cdk.out/
 
 # Logs
 *.log
+
+# Local-only content (not tracked)
+docs/
+docs-cc/
+presentation/

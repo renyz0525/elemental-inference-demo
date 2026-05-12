@@ -77,8 +77,8 @@ video::-webkit-media-controls{display:none!important}
 .label{text-align:center;padding:10px 0;font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:2px}
 
 /* Highlights layout */
-#p2.active{display:flex!important}
-#p2{padding:20px 28px;gap:20px}
+#p2H.active,#p2V.active{display:flex!important}
+#p2H,#p2V{padding:20px 28px;gap:20px}
 .hl-left{flex:1;display:flex;flex-direction:column;min-width:0}
 .hl-right{width:360px;display:flex;flex-direction:column;border-left:1px solid var(--border);padding-left:20px}
 
@@ -160,7 +160,8 @@ video::-webkit-media-controls{display:none!important}
   <div class="tabs">
     <div class="tab active" onclick="showTab(0)">Source</div>
     <div class="tab" onclick="showTab(1)">Side-by-Side</div>
-    <div class="tab" onclick="showTab(2)">Highlights</div>
+    <div class="tab" onclick="showTab(2)">Highlights (Horizontal)</div>
+    <div class="tab" onclick="showTab(3)">Highlights (Vertical)</div>
   </div>
 </div>
 
@@ -185,60 +186,110 @@ video::-webkit-media-controls{display:none!important}
   </div>
 </div>
 
-<!-- Tab 2: Highlights -->
-<div class="panel" id="p2">
+<!-- Tab 2: Highlights (Horizontal) -->
+<div class="panel" id="p2H">
   <div class="hl-left">
     <div class="hl-player">
-      <div class="hl-idle" id="clipIdle">
+      <div class="hl-idle" id="clipIdleH">
         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
         Select a highlight to play
       </div>
-      <div class="hl-loading" id="clipLoading">
+      <div class="hl-loading" id="clipLoadingH">
         <div class="spinner"></div>
         <span style="color:#484f58;font-size:12px">Loading highlight…</span>
       </div>
-      <video id="v2" muted style="display:none"></video>
+      <video id="v2H" muted style="display:none"></video>
     </div>
-
-    <div class="clip-progress" id="clipProgress">
+    <div class="clip-progress" id="clipProgressH">
       <div class="cp-row">
-        <button class="cp-pp" id="clipPlayPause" onclick="toggleClipPause()">⏸</button>
-        <span class="cp-time" id="clipTimeLeft">0:00</span>
-        <span class="cp-label" id="clipLabel"></span>
-        <span class="cp-time" id="clipTimeRight" style="text-align:right">0:00</span>
+        <button class="cp-pp" id="clipPlayPauseH" onclick="toggleClipPause('H')">⏸</button>
+        <span class="cp-time" id="clipTimeLeftH">0:00</span>
+        <span class="cp-label" id="clipLabelH"></span>
+        <span class="cp-time" id="clipTimeRightH" style="text-align:right">0:00</span>
       </div>
-      <div class="cp-track" id="clipTrack" style="position:relative">
-        <div class="cp-range" id="clipRange"></div>
-        <div class="cp-head" id="clipHead"></div>
-        <div id="clipTooltip" style="display:none;position:absolute;top:-24px;background:#30363d;color:#e6edf3;font-size:10px;padding:2px 6px;border-radius:4px;pointer-events:none;white-space:nowrap;font-variant-numeric:tabular-nums"></div>
+      <div class="cp-track" id="clipTrackH" style="position:relative">
+        <div class="cp-range" id="clipRangeH"></div>
+        <div class="cp-head" id="clipHeadH"></div>
       </div>
       <div class="cp-markers">
-        <span id="clipStartLabel"></span>
-        <span id="clipEndLabel"></span>
+        <span id="clipStartLabelH"></span>
+        <span id="clipEndLabelH"></span>
       </div>
     </div>
-
-    <div class="ws-status"><span class="ws-dot disconnected" id="wsDot"></span><span id="wsStatus">Disconnected</span></div>
+    <div class="ws-status"><span class="ws-dot disconnected" id="wsDotH"></span><span id="wsStatusH">Disconnected</span></div>
   </div>
-
   <div class="hl-right">
-    <div class="moments-header">Key Moments</div>
+    <div class="moments-header">Key Moments · 16:9</div>
     <div class="moments-filters">
-      <button class="filter-btn active" data-mf="all" onclick="toggleMomentFilter('all')">All</button>
-      <button class="filter-btn" data-mf="bookmarked" onclick="toggleMomentFilter('bookmarked')">★ Bookmarked</button>
+      <button class="filter-btn active" data-mf="all" onclick="toggleMomentFilter('H','all')">All</button>
+      <button class="filter-btn" data-mf="bookmarked" onclick="toggleMomentFilter('H','bookmarked')">★ Bookmarked</button>
     </div>
     <div class="moments-filters">
-      <button class="filter-btn active" data-tag="all" onclick="toggleFilter('all')">All Tags</button>
-      <div id="filterBtns" style="display:flex;gap:4px;flex-wrap:wrap"></div>
+      <button class="filter-btn active" data-tag="all" onclick="toggleFilter('H','all')">All Tags</button>
+      <div id="filterBtnsH" style="display:flex;gap:4px;flex-wrap:wrap"></div>
     </div>
-    <div class="moments-list" id="momentsList"></div>
-    <button class="tl-btn" id="loadMoreBtn" style="display:none;width:100%;margin-top:8px;padding:10px" onclick="loadMore()">Load More</button>
-    <div id="reelBar" style="display:none;margin-top:10px">
-      <button class="play-btn" id="reelBtn" style="width:100%;padding:12px;font-size:12px" onclick="previewReel()">🎬 Generate Highlight Reel</button>
-      <div id="reelPreview"></div>
-      <button class="play-btn" id="reelSubmitBtn" style="display:none;width:48%;padding:8px;margin-top:4px;background:#238636" onclick="submitReel()">✅ Submit</button>
-      <button class="play-btn" id="reelPreviewBtn" style="display:none;width:48%;padding:8px;margin-top:4px;float:right" onclick="previewReelPlayback()">▶ Preview</button>
-      <div id="reelStatus" style="font-size:11px;color:#8b949e;margin-top:4px"></div>
+    <div class="moments-list" id="momentsListH"></div>
+    <button class="tl-btn" id="loadMoreBtnH" style="display:none;width:100%;margin-top:8px;padding:10px" onclick="loadMore('H')">Load More</button>
+    <div id="reelBarH" style="display:none;margin-top:10px">
+      <button class="play-btn" id="reelBtnH" style="width:100%;padding:12px;font-size:12px" onclick="previewReel('H')">🎬 Generate Highlight Reel · 16:9</button>
+      <div id="reelPreviewH"></div>
+      <button class="play-btn" id="reelSubmitBtnH" style="display:none;width:48%;padding:8px;margin-top:8px;background:#238636" onclick="submitReel('H')">✅ Submit</button>
+      <button class="play-btn" id="reelPreviewBtnH" style="display:none;width:48%;padding:8px;margin-top:8px;float:right" onclick="previewReelPlayback('H')">▶ Preview</button>
+      <div id="reelStatusH" style="font-size:11px;color:#8b949e;margin-top:4px;clear:both"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Tab 3: Highlights (Vertical) -->
+<div class="panel" id="p2V">
+  <div class="hl-left">
+    <div class="hl-player">
+      <div class="hl-idle" id="clipIdleV">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        Select a highlight to play
+      </div>
+      <div class="hl-loading" id="clipLoadingV">
+        <div class="spinner"></div>
+        <span style="color:#484f58;font-size:12px">Loading highlight…</span>
+      </div>
+      <video id="v2V" muted style="display:none;aspect-ratio:9/16;max-height:100%;margin:0 auto"></video>
+    </div>
+    <div class="clip-progress" id="clipProgressV">
+      <div class="cp-row">
+        <button class="cp-pp" id="clipPlayPauseV" onclick="toggleClipPause('V')">⏸</button>
+        <span class="cp-time" id="clipTimeLeftV">0:00</span>
+        <span class="cp-label" id="clipLabelV"></span>
+        <span class="cp-time" id="clipTimeRightV" style="text-align:right">0:00</span>
+      </div>
+      <div class="cp-track" id="clipTrackV" style="position:relative">
+        <div class="cp-range" id="clipRangeV"></div>
+        <div class="cp-head" id="clipHeadV"></div>
+      </div>
+      <div class="cp-markers">
+        <span id="clipStartLabelV"></span>
+        <span id="clipEndLabelV"></span>
+      </div>
+    </div>
+    <div class="ws-status"><span class="ws-dot disconnected" id="wsDotV"></span><span id="wsStatusV">Disconnected</span></div>
+  </div>
+  <div class="hl-right">
+    <div class="moments-header">Key Moments · 9:16</div>
+    <div class="moments-filters">
+      <button class="filter-btn active" data-mf="all" onclick="toggleMomentFilter('V','all')">All</button>
+      <button class="filter-btn" data-mf="bookmarked" onclick="toggleMomentFilter('V','bookmarked')">★ Bookmarked</button>
+    </div>
+    <div class="moments-filters">
+      <button class="filter-btn active" data-tag="all" onclick="toggleFilter('V','all')">All Tags</button>
+      <div id="filterBtnsV" style="display:flex;gap:4px;flex-wrap:wrap"></div>
+    </div>
+    <div class="moments-list" id="momentsListV"></div>
+    <button class="tl-btn" id="loadMoreBtnV" style="display:none;width:100%;margin-top:8px;padding:10px" onclick="loadMore('V')">Load More</button>
+    <div id="reelBarV" style="display:none;margin-top:10px">
+      <button class="play-btn" id="reelBtnV" style="width:100%;padding:12px;font-size:12px" onclick="previewReel('V')">🎬 Generate Highlight Reel · 9:16</button>
+      <div id="reelPreviewV"></div>
+      <button class="play-btn" id="reelSubmitBtnV" style="display:none;width:48%;padding:8px;margin-top:8px;background:#238636" onclick="submitReel('V')">✅ Submit</button>
+      <button class="play-btn" id="reelPreviewBtnV" style="display:none;width:48%;padding:8px;margin-top:8px;float:right" onclick="previewReelPlayback('V')">▶ Preview</button>
+      <div id="reelStatusV" style="font-size:11px;color:#8b949e;margin-top:4px;clear:both"></div>
     </div>
   </div>
 </div>
@@ -260,21 +311,16 @@ const TAG_COLORS={twopointer:'#da3633',threepointer:'#d29922',dunk:'#8957e5',cel
 const TAG_LABELS={twopointer:'2P',threepointer:'3P'};
 function tagColor(t){return TAG_COLORS[t]||TAG_COLORS[t?.toLowerCase()]||'#8b949e'}
 function tagLabel(t){return TAG_LABELS[t?.toLowerCase()]||t}
+function fmtSec(s){const m=Math.floor(s/60);return m+':'+(Math.floor(s%60)+'').padStart(2,'0')}
+function parseApiResponse(data){const d=typeof data==='string'?JSON.parse(data):data;if(d.body)return typeof d.body==='string'?JSON.parse(d.body):d.body;return d}
 
 function attachHls(video,url){
   if(!url)return null;
   if(Hls.isSupported()){
     const h=new Hls({enableWorker:true,lowLatencyMode:false,manifestLoadingMaxRetry:2,manifestLoadingRetryDelay:2000});
     h.on(Hls.Events.ERROR,(_,d)=>{
-      console.log('HLS error:',d.type,d.details,'fatal:',d.fatal);
-      if(d.fatal){
-        console.log('HLS fatal error, retrying in 5s...');
-        h.destroy();
-        setTimeout(()=>{attachHls(video,url)},5000);
-      } else if(d.details==='bufferStalledError'){
-        console.log('HLS buffer stalled, attempting recovery...');
-        h.recoverMediaError();
-      }
+      if(d.fatal){h.destroy();setTimeout(()=>{attachHls(video,url)},5000)}
+      else if(d.details==='bufferStalledError'){h.recoverMediaError()}
     });
     h.loadSource(url);h.attachMedia(video);
     return h;
@@ -282,350 +328,363 @@ function attachHls(video,url){
   video.src=url;return null;
 }
 
-// Tab 0
+// ── Tab 0 (Live) ────────────────────────────────────────────
 attachHls(document.getElementById('v0'),HORZ);
 
-// Stall detector — reload HLS if video stops progressing
+// Stall detector for live players
 setInterval(()=>{
   ['v0','v1v'].forEach(id=>{
     const v=document.getElementById(id);
     if(!v||!v._wasPlaying)return;
-    if(!v.paused)v._wasPlaying=true;
     const rc=document.getElementById('reconnect'+id.slice(1));
     const now=v.currentTime;
-    if(v._lastTime===now){v._stallCount=(v._stallCount||0)+1;if(v._stallCount>3){
-      console.log('Stall detected on',id,', reloading HLS');
-      v._stallCount=0;
-      if(rc)rc.classList.add('active');
-      const h=attachHls(v,id==='v1v'?VERT:HORZ);
-      if(h)h.on(Hls.Events.MANIFEST_PARSED,()=>{v.play().catch(()=>{});if(rc)rc.classList.remove('active')});
-    }}else if(v._lastTime!==now){v._stallCount=0;if(rc)rc.classList.remove('active')}
+    if(v._lastTime===now){
+      v._stallCount=(v._stallCount||0)+1;
+      if(v._stallCount>3){
+        v._stallCount=0;
+        if(rc)rc.classList.add('active');
+        const h=attachHls(v,id==='v1v'?VERT:HORZ);
+        if(h)h.on(Hls.Events.MANIFEST_PARSED,()=>{v.play().catch(()=>{});if(rc)rc.classList.remove('active')});
+      }
+    }else{v._stallCount=0;if(rc)rc.classList.remove('active')}
     v._lastTime=now;
   });
 },3000);
 
-// Tab 1 (Vertical only)
+// ── Tab 1 (Side-by-Side, vertical only) ─────────────────────
 const v1v=document.getElementById('v1v');
 let hls1v;
-function startSbs(){const v=document.getElementById('v1v');v.play();v._wasPlaying=true;document.getElementById('overlay1v').classList.add('hidden')}
+function startSbs(){v1v.play();v1v._wasPlaying=true;document.getElementById('overlay1v').classList.add('hidden')}
 
-// Tab 2
-const v2=document.getElementById('v2');
-let hls2;
-const allEvents=[];
-const activeFilters=new Set(['all']);
-const knownTags=new Set();
-let _clipPlaying=false,_clipDur=0,_clipStart=0;
-
+// ── Highlight tab factory ───────────────────────────────────
 const CLIP_PAD=2;
 
-function playClip(startEpoch,endEpoch,noPad){
-  if(window._clipTimer)clearInterval(window._clipTimer);
-  if(hls2){hls2.destroy();hls2=null}
-  _clipPlaying=true;
+function createHighlightTab(opts){
+  // opts: { suffix:'H'|'V', streamUrl, sourceName:'horizontal'|'vertical' }
+  const S=opts.suffix;
+  const sourceName=opts.sourceName;
+  const $=id=>document.getElementById(id+S);
+  const video=$('v2');
 
-  const pad=noPad?0:CLIP_PAD;
-  const clipStart=startEpoch-pad;
-  const clipEnd=endEpoch+pad;
-  const dur=clipEnd-clipStart;
-  _clipDur=dur;
-  _clipStart=clipStart;
-
-  const idle=document.getElementById('clipIdle');
-  const loading=document.getElementById('clipLoading');
-  const prog=document.getElementById('clipProgress');
-  const ppBtn=document.getElementById('clipPlayPause');
-
-  const ev=allEvents.find(e=>e.startEpoch===startEpoch&&e.endEpoch===endEpoch);
-  const tag=(ev?.tags||[])[0]||'clip';
-  const color=tagColor(tag);
-  const rangeLeft=(pad/dur*100);
-  const rangeWidth=((endEpoch-startEpoch)/dur*100);
-
-  idle.style.display='none';
-  v2.style.display='none';
-  loading.style.display='flex';
-  prog.style.display='none';
-  ppBtn.textContent='⏸';
-
-  const url=HORZ+(HORZ.includes('?')?'&':'?')+`start=${clipStart}&end=${clipEnd}`;
-  hls2=attachHls(v2,url);
-
-  v2.oncanplay=function(){
-    v2.oncanplay=null;
-    loading.style.display='none';
-    v2.style.display='block';
-    v2.play().catch(()=>{});
-
-    document.getElementById('clipLabel').textContent=tagLabel(tag)+' · '+fmtSec(endEpoch-startEpoch);
-    document.getElementById('clipLabel').style.color=color;
-    document.getElementById('clipTimeLeft').textContent='0:00';
-    document.getElementById('clipTimeRight').textContent=fmtSec(dur);
-    const r=document.getElementById('clipRange');
-    r.style.left=rangeLeft+'%';r.style.width=rangeWidth+'%';r.style.background=color;
-    document.getElementById('clipHead').style.left='0%';
-    document.getElementById('clipStartLabel').textContent='▸ highlight';
-    document.getElementById('clipEndLabel').textContent='highlight ◂';
-    document.getElementById('clipStartLabel').style.marginLeft=Math.max(rangeLeft-4,0)+'%';
-    document.getElementById('clipEndLabel').style.marginRight=Math.max(100-rangeLeft-rangeWidth-4,0)+'%';
-    prog.style.display='block';
-
-    if(window._clipTimer)clearInterval(window._clipTimer);
-    window._clipTimer=setInterval(()=>{
-      const t=v2.currentTime||0;
-      document.getElementById('clipHead').style.left=Math.min(t/dur*100,100)+'%';
-      document.getElementById('clipTimeLeft').textContent=fmtSec(t);
-      document.getElementById('clipTimeRight').textContent='-'+fmtSec(Math.max(dur-t,0));
-      if(t>=dur){clearInterval(window._clipTimer);_clipPlaying=false;ppBtn.textContent='▶'}
-    },250);
+  const ctx={
+    suffix:S,
+    sourceName,
+    streamUrl:opts.streamUrl,
+    events:[],
+    knownTags:new Set(),
+    activeFilters:new Set(['all']),
+    momentFilter:'all',
+    bookmarks:new Set(JSON.parse(localStorage.getItem('hl_bookmarks_'+S)||'[]')),
+    ws:null,wsRetry:1000,
+    nextCursor:null,
+    clipHls:null,
+    clipTimer:null,
+    clipDur:0,clipStart:0,
+    reelQueue:[],reelIdx:0,
+    eventsLoaded:false,
   };
-  setTimeout(()=>{if(_clipPlaying&&loading.style.display!=='none'){loading.style.display='none';v2.style.display='block';_clipPlaying=false}},15000);
-}
 
-function fmtSec(s){const m=Math.floor(s/60);return m+':'+(Math.floor(s%60)+'').padStart(2,'0')}
+  function saveBookmarks(){localStorage.setItem('hl_bookmarks_'+S,JSON.stringify([...ctx.bookmarks]))}
+  ctx.saveBookmarks=saveBookmarks;
 
-function toggleClipPause(){
-  const btn=document.getElementById('clipPlayPause');
-  if(v2.paused){v2.play().catch(()=>{});btn.textContent='⏸'}
-  else{v2.pause();btn.textContent='▶'}
-}
+  ctx.filteredEvents=function(){
+    if(ctx.activeFilters.has('all'))return ctx.events;
+    return ctx.events.filter(ev=>(ev.tags||[]).some(t=>ctx.activeFilters.has(t)));
+  };
 
-document.addEventListener('DOMContentLoaded',()=>{
-  const track=document.getElementById('clipTrack');
-  const tip=document.getElementById('clipTooltip');
-  track.addEventListener('click',e=>{
-    if(!_clipDur)return;
-    const rect=e.currentTarget.getBoundingClientRect();
-    v2.currentTime=(e.clientX-rect.left)/rect.width*_clipDur;
-  });
-  track.addEventListener('mousemove',e=>{
-    if(!_clipDur)return;
-    const rect=track.getBoundingClientRect();
-    const pct=(e.clientX-rect.left)/rect.width;
-    const epoch=Math.round(_clipStart+pct*_clipDur);
-    tip.textContent=epoch;
-    tip.style.left=Math.min(Math.max(e.clientX-rect.left-20,0),rect.width-60)+'px';
-    tip.style.display='block';
-  });
-  track.addEventListener('mouseleave',()=>{tip.style.display='none'});
-});
+  ctx.toggleFilter=function(tag){
+    if(tag==='all'){ctx.activeFilters.clear();ctx.activeFilters.add('all')}
+    else{ctx.activeFilters.delete('all');if(ctx.activeFilters.has(tag))ctx.activeFilters.delete(tag);else ctx.activeFilters.add(tag);if(!ctx.activeFilters.size)ctx.activeFilters.add('all')}
+    document.querySelectorAll('#p2'+S+' [data-tag]').forEach(b=>{
+      const on=ctx.activeFilters.has(b.dataset.tag);
+      b.classList.toggle('active',on);
+      if(b.dataset.tag!=='all'){b.style.background=on?tagColor(b.dataset.tag)+'33':'';b.style.borderColor=on?tagColor(b.dataset.tag):''}
+    });
+    ctx.renderTable();
+  };
 
-function toggleFilter(tag){
-  if(tag==='all'){activeFilters.clear();activeFilters.add('all')}
-  else{activeFilters.delete('all');if(activeFilters.has(tag))activeFilters.delete(tag);else activeFilters.add(tag);if(!activeFilters.size)activeFilters.add('all')}
-  document.querySelectorAll('[data-tag]').forEach(b=>{
-    const on=activeFilters.has(b.dataset.tag);
-    b.classList.toggle('active',on);
-    if(b.dataset.tag!=='all'){b.style.background=on?tagColor(b.dataset.tag)+'33':'';b.style.borderColor=on?tagColor(b.dataset.tag):'#21262d'}
-  });
-  renderTable();
-}
+  ctx.toggleMomentFilter=function(f){
+    ctx.momentFilter=f;
+    document.querySelectorAll('#p2'+S+' [data-mf]').forEach(b=>b.classList.toggle('active',b.dataset.mf===f));
+    ctx.renderTable();
+  };
 
-function filteredEvents(){
-  if(activeFilters.has('all'))return allEvents;
-  return allEvents.filter(ev=>(ev.tags||[]).some(t=>activeFilters.has(t)));
-}
+  ctx.toggleBookmark=function(id){
+    if(ctx.bookmarks.has(id))ctx.bookmarks.delete(id);else ctx.bookmarks.add(id);
+    saveBookmarks();
+    ctx.renderTable();
+  };
 
-function addHighlight(ev){
-  allEvents.push(ev);
-  for(const t of(ev.tags||[])){
-    if(!knownTags.has(t)){
-      knownTags.add(t);
-      const btn=document.createElement('button');
-      btn.className='filter-btn';btn.dataset.tag=t;btn.textContent=tagLabel(t);
-      btn.style.borderColor=tagColor(t);btn.onclick=()=>toggleFilter(t);
-      document.getElementById('filterBtns').appendChild(btn);
+  ctx.showEvent=function(idx){
+    const ev=ctx.filteredEvents().slice().reverse()[idx];
+    const info={startEpoch:ev.startEpoch,endEpoch:ev.endEpoch,duration:ev.duration,tags:ev.tags,timestamp:ev.timestamp,rawEvent:ev.rawEvent||null};
+    document.getElementById('eventJson').textContent=JSON.stringify(info,null,2);
+    document.getElementById('eventModal').classList.add('active');
+  };
+
+  ctx.addHighlight=function(ev){
+    ctx.events.push(ev);
+    for(const t of(ev.tags||[])){
+      if(!ctx.knownTags.has(t)){
+        ctx.knownTags.add(t);
+        const btn=document.createElement('button');
+        btn.className='filter-btn';btn.dataset.tag=t;btn.textContent=tagLabel(t);
+        btn.style.borderColor=tagColor(t);btn.onclick=()=>ctx.toggleFilter(t);
+        $('filterBtns').appendChild(btn);
+      }
     }
-  }
-  renderTable();
-}
+    ctx.renderTable();
+  };
 
-const bookmarked=new Set(JSON.parse(localStorage.getItem('hl_bookmarks')||'[]'));
-function saveBookmarks(){localStorage.setItem('hl_bookmarks',JSON.stringify([...bookmarked]))}
-let momentFilter='all';
+  ctx.renderTable=function(){
+    const list=$('momentsList');
+    list.innerHTML='';
+    let evts=ctx.filteredEvents().slice().reverse();
+    if(ctx.momentFilter==='bookmarked')evts=evts.filter(e=>ctx.bookmarks.has(e.id));
+    for(let i=0;i<evts.length;i++){
+      const ev=evts[i];
+      const origIdx=ctx.filteredEvents().slice().reverse().indexOf(ev);
+      const tags=(ev.tags||[]).map(t=>`<span class="badge" style="background:${tagColor(t)}">${tagLabel(t)}</span>`).join(' ')||'—';
+      const dur=typeof ev.duration==='number'?ev.duration.toFixed(1)+'s':'—';
+      const time=ev.timestamp?new Date(ev.timestamp).toLocaleTimeString():'—';
+      const isBm=ctx.bookmarks.has(ev.id);
+      const card=document.createElement('div');
+      card.className='moment-card';
+      card.innerHTML=`<div class="mc-top"><div class="mc-tags">${tags}</div><div class="mc-time">${time}</div></div><div class="mc-bottom"><div class="mc-dur">${dur}</div><div class="mc-actions"><button class="play-btn" onclick="TABS.${S}.playClip(${ev.startEpoch},${ev.endEpoch})">▶ Play</button><button class="bm-btn${isBm?' bookmarked':''}" onclick="TABS.${S}.toggleBookmark('${ev.id}')">★</button><button class="info-btn" onclick="TABS.${S}.showEvent(${origIdx})">i</button></div></div>`;
+      list.appendChild(card);
+    }
+    $('reelBar').style.display=ctx.bookmarks.size?'block':'none';
+  };
 
-function toggleBookmark(id){
-  if(bookmarked.has(id))bookmarked.delete(id);else bookmarked.add(id);
-  saveBookmarks();
-  renderTable();
-}
+  ctx.loadHighlights=function(cursor){
+    if(!API_URL)return;
+    const url=API_URL+'/events'+(cursor?'?cursor='+encodeURIComponent(cursor):'');
+    fetch(url).then(r=>r.json()).then(data=>{
+      const parsed=typeof data==='string'?JSON.parse(data):data;
+      const items=parsed.items||parsed;
+      (Array.isArray(items)?items:[]).reverse().forEach(ctx.addHighlight);
+      ctx.nextCursor=parsed.nextCursor||null;
+      $('loadMoreBtn').style.display=ctx.nextCursor?'block':'none';
+    }).catch(console.error);
+  };
+  ctx.loadMore=function(){if(ctx.nextCursor)ctx.loadHighlights(ctx.nextCursor)};
 
-function toggleMomentFilter(f){
-  momentFilter=f;
-  document.querySelectorAll('[data-mf]').forEach(b=>b.classList.toggle('active',b.dataset.mf===f));
-  renderTable();
-}
+  ctx.connectWs=function(){
+    if(!WS_URL)return;
+    ctx.ws=new WebSocket(WS_URL);
+    ctx.ws.onopen=()=>{ctx.wsRetry=1000;$('wsDot').className='ws-dot connected';$('wsStatus').textContent='Connected'};
+    ctx.ws.onmessage=e=>{try{ctx.addHighlight(JSON.parse(e.data))}catch(err){console.error(err)}};
+    ctx.ws.onclose=ctx.ws.onerror=()=>{$('wsDot').className='ws-dot disconnected';$('wsStatus').textContent='Reconnecting...';setTimeout(ctx.connectWs,Math.min(ctx.wsRetry*=1.5,10000))};
+  };
 
-function showEvent(idx){
-  const ev=filteredEvents().slice().reverse()[idx];
-  const info={startEpoch:ev.startEpoch,endEpoch:ev.endEpoch,duration:ev.duration,tags:ev.tags,timestamp:ev.timestamp,rawEvent:ev.rawEvent||null};
-  document.getElementById('eventJson').textContent=JSON.stringify(info,null,2);
-  document.getElementById('eventModal').classList.add('active');
-}
+  ctx.playClip=function(startEpoch,endEpoch,noPad){
+    if(ctx.clipTimer)clearInterval(ctx.clipTimer);
+    if(ctx.clipHls){ctx.clipHls.destroy();ctx.clipHls=null}
 
-function renderTable(){
-  const list=document.getElementById('momentsList');
-  list.innerHTML='';
-  let evts=filteredEvents().slice().reverse();
-  if(momentFilter==='bookmarked')evts=evts.filter(e=>bookmarked.has(e.id));
-  for(let i=0;i<evts.length;i++){
-    const ev=evts[i];
-    const origIdx=filteredEvents().slice().reverse().indexOf(ev);
-    const tags=(ev.tags||[]).map(t=>`<span class="badge" style="background:${tagColor(t)}">${tagLabel(t)}</span>`).join(' ')||'—';
-    const dur=typeof ev.duration==='number'?ev.duration.toFixed(1)+'s':'—';
-    const time=ev.timestamp?new Date(ev.timestamp).toLocaleTimeString():'—';
-    const isBm=bookmarked.has(ev.id);
-    const card=document.createElement('div');
-    card.className='moment-card';
-    card.innerHTML=`<div class="mc-top"><div class="mc-tags">${tags}</div><div class="mc-time">${time}</div></div><div class="mc-bottom"><div class="mc-dur">${dur}</div><div class="mc-actions"><button class="play-btn" onclick="playClip(${ev.startEpoch},${ev.endEpoch})">▶ Play</button><button class="bm-btn${isBm?' bookmarked':''}" onclick="toggleBookmark('${ev.id}')">★</button><button class="info-btn" onclick="showEvent(${origIdx})">i</button></div></div>`;
-    list.appendChild(card);
-  }
-  document.getElementById('reelBar').style.display=bookmarked.size?'block':'none';
-}
+    const pad=noPad?0:CLIP_PAD;
+    const clipStart=startEpoch-pad;
+    const clipEnd=endEpoch+pad;
+    const dur=clipEnd-clipStart;
+    ctx.clipDur=dur;ctx.clipStart=clipStart;
 
-let ws,wsRetry=1000;
-function connectWs(){
-  if(!WS_URL)return;
-  ws=new WebSocket(WS_URL);
-  ws.onopen=()=>{wsRetry=1000;document.getElementById('wsDot').className='ws-dot connected';document.getElementById('wsStatus').textContent='Connected'};
-  ws.onmessage=e=>{try{addHighlight(JSON.parse(e.data))}catch(err){console.error(err)}};
-  ws.onclose=ws.onerror=()=>{document.getElementById('wsDot').className='ws-dot disconnected';document.getElementById('wsStatus').textContent='Reconnecting...';setTimeout(connectWs,Math.min(wsRetry*=1.5,10000))};
-}
+    const idle=$('clipIdle');
+    const loading=$('clipLoading');
+    const prog=$('clipProgress');
+    const ppBtn=$('clipPlayPause');
 
-let _nextCursor=null;
+    const ev=ctx.events.find(e=>e.startEpoch===startEpoch&&e.endEpoch===endEpoch);
+    const tag=(ev?.tags||[])[0]||'clip';
+    const color=tagColor(tag);
+    const rangeLeft=(pad/dur*100);
+    const rangeWidth=((endEpoch-startEpoch)/dur*100);
 
-function loadHighlights(cursor){
-  if(!API_URL)return;
-  const url=API_URL+'/events'+(cursor?'?cursor='+encodeURIComponent(cursor):'');
-  fetch(url).then(r=>r.json()).then(data=>{
-    const parsed=typeof data==='string'?JSON.parse(data):data;
-    const items=parsed.items||parsed;
-    (Array.isArray(items)?items:[]).reverse().forEach(addHighlight);
-    _nextCursor=parsed.nextCursor||null;
-    document.getElementById('loadMoreBtn').style.display=_nextCursor?'block':'none';
-  }).catch(console.error);
-}
+    idle.style.display='none';
+    video.style.display='none';
+    loading.style.display='flex';
+    prog.style.display='none';
+    ppBtn.textContent='⏸';
 
-function loadMore(){if(_nextCursor)loadHighlights(_nextCursor)}
+    const base=ctx.streamUrl;
+    if(!base){loading.style.display='none';idle.style.display='flex';return}
+    const url=base+(base.includes('?')?'&':'?')+`start=${clipStart}&end=${clipEnd}`;
+    ctx.clipHls=attachHls(video,url);
 
-function parseApiResponse(data){
-  const d=typeof data==='string'?JSON.parse(data):data;
-  if(d.body)return typeof d.body==='string'?JSON.parse(d.body):d.body;
-  return d;
-}
+    video.oncanplay=function(){
+      video.oncanplay=null;
+      loading.style.display='none';
+      video.style.display='block';
+      video.play().catch(()=>{});
 
-function previewReel(){
-  const clips=allEvents.filter(e=>bookmarked.has(e.id)).sort((a,b)=>a.startEpoch-b.startEpoch);
-  if(!clips.length)return;
-  const list=clips.map(c=>{
-    const tag=(c.tags||[])[0]||'clip';
-    const dur=typeof c.duration==='number'?c.duration.toFixed(1)+'s':'?';
-    const time=c.timestamp?new Date(c.timestamp).toLocaleTimeString():'';
-    return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0"><span class="badge" style="background:${tagColor(tag)}">${tagLabel(tag)}</span><span style="color:#8b949e;font-size:11px">${dur}</span><span style="color:#484f58;font-size:11px">${time}</span></div>`;
-  }).join('');
-  const total=clips.reduce((s,c)=>(c.duration||0)+s,0)+3;
-  document.getElementById('reelPreview').innerHTML=`<div style="margin:8px 0;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;max-height:150px;overflow-y:auto"><div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;font-weight:600">Reel preview · ${clips.length} clips · ~${Math.round(total)}s</div>${list}</div>`;
-  document.getElementById('reelSubmitBtn').style.display='inline-block';
-  document.getElementById('reelPreviewBtn').style.display='inline-block';
-}
+      $('clipLabel').textContent=tagLabel(tag)+' · '+fmtSec(endEpoch-startEpoch);
+      $('clipLabel').style.color=color;
+      $('clipTimeLeft').textContent='0:00';
+      $('clipTimeRight').textContent=fmtSec(dur);
+      const r=$('clipRange');
+      r.style.left=rangeLeft+'%';r.style.width=rangeWidth+'%';r.style.background=color;
+      $('clipHead').style.left='0%';
+      $('clipStartLabel').textContent='▸ highlight';
+      $('clipEndLabel').textContent='highlight ◂';
+      $('clipStartLabel').style.marginLeft=Math.max(rangeLeft-4,0)+'%';
+      $('clipEndLabel').style.marginRight=Math.max(100-rangeLeft-rangeWidth-4,0)+'%';
+      prog.style.display='block';
 
-let _reelQueue=[];
-let _reelIdx=0;
+      if(ctx.clipTimer)clearInterval(ctx.clipTimer);
+      ctx.clipTimer=setInterval(()=>{
+        const t=video.currentTime||0;
+        $('clipHead').style.left=Math.min(t/dur*100,100)+'%';
+        $('clipTimeLeft').textContent=fmtSec(t);
+        $('clipTimeRight').textContent='-'+fmtSec(Math.max(dur-t,0));
+        if(t>=dur){clearInterval(ctx.clipTimer);ppBtn.textContent='▶'}
+      },250);
+    };
+    setTimeout(()=>{if(loading.style.display!=='none'){loading.style.display='none';video.style.display='block'}},15000);
+  };
 
-function previewReelPlayback(){
-  _reelQueue=allEvents.filter(e=>bookmarked.has(e.id)).sort((a,b)=>a.startEpoch-b.startEpoch);
-  _reelIdx=0;
-  if(!_reelQueue.length)return;
-  playReelClip();
-}
+  ctx.toggleClipPause=function(){
+    const btn=$('clipPlayPause');
+    if(video.paused){video.play().catch(()=>{});btn.textContent='⏸'}
+    else{video.pause();btn.textContent='▶'}
+  };
 
-function playReelClip(){
-  if(_reelIdx>=_reelQueue.length){
-    document.getElementById('clipLabel').textContent='Reel complete';
-    document.getElementById('clipLabel').style.color='var(--success)';
-    return;
-  }
-  const ev=_reelQueue[_reelIdx];
-  const total=_reelQueue.length;
-  playClip(ev.startEpoch,ev.endEpoch,true);
-  const tag=(ev.tags||[])[0]||'clip';
-  setTimeout(()=>{
-    document.getElementById('clipLabel').textContent=`[${_reelIdx+1}/${total}] ${tagLabel(tag)} · ${(ev.duration||0).toFixed(1)}s`;
-  },500);
-  // Listen for clip end to auto-advance
-  const v=document.getElementById('v2');
-  v.onended=()=>{_reelIdx++;playReelClip()};
-}
+  ctx.previewReel=function(){
+    const clips=ctx.events.filter(e=>ctx.bookmarks.has(e.id)).sort((a,b)=>a.startEpoch-b.startEpoch);
+    if(!clips.length)return;
+    const list=clips.map(c=>{
+      const tag=(c.tags||[])[0]||'clip';
+      const dur=typeof c.duration==='number'?c.duration.toFixed(1)+'s':'?';
+      const time=c.timestamp?new Date(c.timestamp).toLocaleTimeString():'';
+      return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0"><span class="badge" style="background:${tagColor(tag)}">${tagLabel(tag)}</span><span style="color:#8b949e;font-size:11px">${dur}</span><span style="color:#484f58;font-size:11px">${time}</span></div>`;
+    }).join('');
+    const total=clips.reduce((s,c)=>(c.duration||0)+s,0)+3;
+    $('reelPreview').innerHTML=`<div style="margin:8px 0;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;max-height:150px;overflow-y:auto"><div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;font-weight:600">Reel preview · ${clips.length} clips · ~${Math.round(total)}s</div>${list}</div>`;
+    $('reelSubmitBtn').style.display='inline-block';
+    $('reelPreviewBtn').style.display='inline-block';
+  };
 
-function saveReelJob(jobId,status,url){
-  localStorage.setItem('hl_reel',JSON.stringify({jobId,status,url:url||null,ts:Date.now()}));
-}
-function loadReelJob(){try{return JSON.parse(localStorage.getItem('hl_reel'))}catch(e){return null}}
+  ctx.previewReelPlayback=function(){
+    ctx.reelQueue=ctx.events.filter(e=>ctx.bookmarks.has(e.id)).sort((a,b)=>a.startEpoch-b.startEpoch);
+    ctx.reelIdx=0;
+    if(!ctx.reelQueue.length)return;
+    ctx.playReelClip();
+  };
 
-function submitReel(){
-  const clips=allEvents.filter(e=>bookmarked.has(e.id)).sort((a,b)=>a.startEpoch-b.startEpoch);
-  if(!clips.length)return;
-  const body=clips.map(c=>({start:c.startEpoch-CLIP_PAD,end:c.endEpoch+CLIP_PAD,tag:(c.tags||[])[0]||'clip',duration:c.duration||0}));
-  const statusEl=document.getElementById('reelStatus');
-  const btn=document.getElementById('reelSubmitBtn');
-  btn.disabled=true;btn.textContent='⏳ Submitting...';
-  statusEl.textContent='';
-  fetch(API_URL+'/reel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-    .then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(data=>{
+  ctx.playReelClip=function(){
+    if(ctx.reelIdx>=ctx.reelQueue.length){
+      $('clipLabel').textContent='Reel complete';
+      $('clipLabel').style.color='var(--success)';
+      return;
+    }
+    const ev=ctx.reelQueue[ctx.reelIdx];
+    const total=ctx.reelQueue.length;
+    ctx.playClip(ev.startEpoch,ev.endEpoch,true);
+    const tag=(ev.tags||[])[0]||'clip';
+    setTimeout(()=>{$('clipLabel').textContent=`[${ctx.reelIdx+1}/${total}] ${tagLabel(tag)} · ${(ev.duration||0).toFixed(1)}s`},500);
+    video.onended=()=>{ctx.reelIdx++;ctx.playReelClip()};
+  };
+
+  const REEL_KEY='hl_reel_'+S;
+  ctx.saveReelJob=function(jobId,status,url){
+    localStorage.setItem(REEL_KEY,JSON.stringify({jobId,status,url:url||null,source:sourceName,ts:Date.now()}));
+  };
+  ctx.loadReelJob=function(){try{return JSON.parse(localStorage.getItem(REEL_KEY))}catch(e){return null}};
+
+  ctx.showReelStatus=function(jobId,status,url){
+    const statusEl=$('reelStatus');
+    const btn=$('reelBtn');
+    const srcTag=sourceName==='vertical'?' · 9:16':' · 16:9';
+    const baseLabel='🎬 Generate Highlight Reel'+srcTag;
+    if(status==='COMPLETE'&&url){
+      btn.disabled=false;btn.textContent=baseLabel;
+      statusEl.innerHTML='✅ Ready: <a href="'+url+'" target="_blank" style="color:#58a6ff">Download Reel</a>';
+    }else if(status==='ERROR'){
+      btn.disabled=false;btn.textContent=baseLabel;
+      statusEl.textContent='❌ Job failed';
+    }else{
+      btn.disabled=true;btn.textContent='⏳ Processing...';
+      statusEl.textContent='Job: '+jobId+' · '+(status||'SUBMITTED');
+    }
+  };
+
+  ctx.pollReel=function(jobId){
+    fetch(API_URL+'/reel/'+jobId).then(r=>r.json()).then(data=>{
       const parsed=parseApiResponse(data);
-      if(!parsed.reelId)throw new Error('No reelId in response: '+JSON.stringify(parsed));
-      btn.style.display='none';btn.disabled=false;btn.textContent='✅ Submit';
-      document.getElementById('reelPreview').innerHTML='';
-      saveReelJob(parsed.reelId,'HARVESTING');
-      showReelStatus(parsed.reelId,'HARVESTING');
-      pollReel(parsed.reelId);
-    }).catch(e=>{btn.disabled=false;btn.textContent='✅ Submit';statusEl.textContent='❌ '+e.message;console.error('Reel submit error:',e)});
+      ctx.saveReelJob(jobId,parsed.status,parsed.url);
+      ctx.showReelStatus(jobId,parsed.status,parsed.url);
+      if(parsed.status!=='COMPLETE'&&parsed.status!=='ERROR'){
+        setTimeout(()=>ctx.pollReel(jobId),5000);
+      }
+    }).catch(()=>setTimeout(()=>ctx.pollReel(jobId),5000));
+  };
+
+  ctx.submitReel=function(){
+    const clips=ctx.events.filter(e=>ctx.bookmarks.has(e.id)).sort((a,b)=>a.startEpoch-b.startEpoch);
+    if(!clips.length)return;
+    const payload={source:sourceName,clips:clips.map(c=>({start:c.startEpoch-CLIP_PAD,end:c.endEpoch+CLIP_PAD,tag:(c.tags||[])[0]||'clip',duration:c.duration||0}))};
+    const statusEl=$('reelStatus');
+    const btn=$('reelSubmitBtn');
+    btn.disabled=true;btn.textContent='⏳ Submitting...';
+    statusEl.textContent='';
+    fetch(API_URL+'/reel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+      .then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(data=>{
+        const parsed=parseApiResponse(data);
+        if(!parsed.reelId)throw new Error('No reelId in response: '+JSON.stringify(parsed));
+        btn.style.display='none';btn.disabled=false;btn.textContent='✅ Submit';
+        $('reelPreview').innerHTML='';
+        ctx.saveReelJob(parsed.reelId,'HARVESTING');
+        ctx.showReelStatus(parsed.reelId,'HARVESTING');
+        ctx.pollReel(parsed.reelId);
+      }).catch(e=>{btn.disabled=false;btn.textContent='✅ Submit';statusEl.textContent='❌ '+e.message;console.error('Reel submit error:',e)});
+  };
+
+  ctx.restoreReelJob=function(){
+    const job=ctx.loadReelJob();
+    if(!job||!job.jobId)return;
+    $('reelBar').style.display='block';
+    ctx.showReelStatus(job.jobId,job.status,job.url);
+    if(job.status!=='COMPLETE'&&job.status!=='ERROR'){ctx.pollReel(job.jobId)}
+  };
+
+  // Attach scrubber listeners
+  document.addEventListener('DOMContentLoaded',()=>{
+    const track=$('clipTrack');
+    if(!track)return;
+    track.addEventListener('click',e=>{
+      if(!ctx.clipDur)return;
+      const rect=e.currentTarget.getBoundingClientRect();
+      video.currentTime=(e.clientX-rect.left)/rect.width*ctx.clipDur;
+    });
+  });
+
+  // Initialize reel button label with source tag
+  const initBtn=$('reelBtn');
+  if(initBtn){initBtn.textContent='🎬 Generate Highlight Reel · '+(sourceName==='vertical'?'9:16':'16:9')}
+
+  return ctx;
 }
 
-function showReelStatus(jobId,status,url){
-  const statusEl=document.getElementById('reelStatus');
-  const btn=document.getElementById('reelBtn');
-  if(status==='COMPLETE'&&url){
-    btn.disabled=false;btn.textContent='🎬 Generate Highlight Reel';
-    statusEl.innerHTML='✅ Ready: <a href="'+url+'" target="_blank" style="color:#58a6ff">Download Reel</a>';
-  }else if(status==='ERROR'){
-    btn.disabled=false;btn.textContent='🎬 Generate Highlight Reel';
-    statusEl.textContent='❌ Job failed';
-  }else{
-    btn.disabled=true;btn.textContent='⏳ Processing...';
-    statusEl.textContent='Job: '+jobId+' · '+(status||'SUBMITTED');
-  }
-}
+const TABS={
+  H:createHighlightTab({suffix:'H',streamUrl:HORZ,sourceName:'horizontal'}),
+  V:createHighlightTab({suffix:'V',streamUrl:VERT,sourceName:'vertical'}),
+};
 
-function pollReel(jobId){
-  fetch(API_URL+'/reel/'+jobId).then(r=>r.json()).then(data=>{
-    const parsed=parseApiResponse(data);
-    saveReelJob(jobId,parsed.status,parsed.url);
-    showReelStatus(jobId,parsed.status,parsed.url);
-    if(parsed.status!=='COMPLETE'&&parsed.status!=='ERROR'){
-      setTimeout(()=>pollReel(jobId),5000);
-    }
-  }).catch(()=>setTimeout(()=>pollReel(jobId),5000));
-}
-
-function restoreReelJob(){
-  const job=loadReelJob();
-  if(!job||!job.jobId)return;
-  document.getElementById('reelBar').style.display='block';
-  showReelStatus(job.jobId,job.status,job.url);
-  if(job.status!=='COMPLETE'&&job.status!=='ERROR'){
-    pollReel(job.jobId);
-  }
-}
+// Global helpers dispatched by data-* attrs
+function toggleFilter(s,t){TABS[s].toggleFilter(t)}
+function toggleMomentFilter(s,f){TABS[s].toggleMomentFilter(f)}
+function toggleClipPause(s){TABS[s].toggleClipPause()}
+function loadMore(s){TABS[s].loadMore()}
+function previewReel(s){TABS[s].previewReel()}
+function previewReelPlayback(s){TABS[s].previewReelPlayback()}
+function submitReel(s){TABS[s].submitReel()}
 
 function showTab(i){
   document.querySelectorAll('.tab').forEach((t,j)=>t.classList.toggle('active',j===i));
   document.querySelectorAll('.panel').forEach((p,j)=>p.classList.toggle('active',j===i));
   if(i===1&&!hls1v){hls1v=attachHls(v1v,VERT)}
-  if(i===2&&!ws){
-    connectWs();
-    loadHighlights();
-    restoreReelJob();
+  if(i===2){
+    if(!TABS.H.ws){TABS.H.connectWs();TABS.H.loadHighlights();TABS.H.restoreReelJob()}
+  }
+  if(i===3){
+    if(!TABS.V.ws){TABS.V.connectWs();TABS.V.loadHighlights();TABS.V.restoreReelJob()}
   }
 }
 </script>
